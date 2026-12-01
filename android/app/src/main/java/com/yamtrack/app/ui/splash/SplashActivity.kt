@@ -141,9 +141,14 @@ class SplashActivity : AppCompatActivity() {
      * regular launcher behavior.
      */
     private fun parseDeepLink(uri: Uri): DeepLink? {
-        val segments = uri.pathSegments
-            ?.filter { it.isNotEmpty() }
-            ?: return null
+        val path = uri.pathSegments?.filter { it.isNotEmpty() } ?: return null
+        // In yamtrack://media/... "media" is the URI's host, not part of its
+        // path; for https links the path already starts with it.
+        val segments = if (uri.scheme.equals("yamtrack", ignoreCase = true)) {
+            listOfNotNull(uri.host?.takeIf { it.isNotEmpty() }) + path
+        } else {
+            path
+        }
         return when (segments.firstOrNull()) {
             "media" -> {
                 // [media, type, source, id, season?, episode?]
