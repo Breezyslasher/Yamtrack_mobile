@@ -13,6 +13,8 @@ final class AppState {
     /// Covers changed this session, by media key. The server keeps the
     /// cover; this only updates lists that were loaded before the change.
     private(set) var coverOverrides: [String: String] = [:]
+    /// A yamtrack:// link waiting to be opened (e.g. one tapped while signed out).
+    var pendingLink: DeepLink?
     /// Whether the server has the artwork endpoints; nil until asked.
     private(set) var artworkSupported: Bool?
 

@@ -38,3 +38,8 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
         UIUserInterfaceStyle: Dark
+        # yamtrack:// links (same forms as the Android app): media, seasons, lists.
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.breezyslasher.yamtrack
+            CFBundleURLSchemes:
+              - yamtrack

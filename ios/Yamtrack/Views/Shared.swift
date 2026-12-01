@@ -34,12 +34,54 @@ struct SeasonRef: Hashable {
     let season: Int
 }
 
+/// A list opened by its id (from a yamtrack://lists/<id> link).
+struct ListRef: Hashable {
+    let id: Int
+}
+
 extension View {
     /// Where MediaRef and SeasonRef navigation values lead, in any tab.
     func mediaDestinations() -> some View {
         navigationDestination(for: MediaRef.self) { MediaDetailView(ref: $0) }
             .navigationDestination(for: SeasonRef.self) { EpisodesView(ref: $0) }
             .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
+            .navigationDestination(for: ListRef.self) { ListLinkView(id: $0.id) }
+    }
+}
+
+/// Finds a list by id, then shows its items.
+struct ListLinkView: View {
+    let id: Int
+
+    @Environment(AppState.self) private var appState
+    @State private var list: CustomList?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let list {
+                ListItemsView(list: list)
+            } else if let error {
+                ContentUnavailableView("Couldn't open the list", systemImage: "exclamationmark.triangle",
+                                       description: Text(error))
+            } else {
+                ProgressView()
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard let client = appState.client, list == nil else { return }
+        do {
+            if let match = try await client.lists().first(where: { $0.id == id }) {
+                list = match
+            } else {
+                error = "List \(id) isn't on your server, or isn't shared with you."
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
 
