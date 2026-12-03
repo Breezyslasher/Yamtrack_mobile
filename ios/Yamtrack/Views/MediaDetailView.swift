@@ -119,9 +119,11 @@ struct MediaDetailView: View {
         return ref.type == .game ? stored / 60 : stored
     }
 
-    /// The total in the unit shown; games have none.
+    /// The total in the unit shown, or nil when unknown. Games have none. The
+    /// server sends 1 when it doesn't know the total (e.g. a book with no page
+    /// count), so 1 counts as unknown rather than capping progress at 1.
     private func displayTotal(_ d: MediaDetails) -> Int? {
-        ref.type == .game ? nil : d.maxProgress.flatMap { $0 > 0 ? $0 : nil }
+        ref.type == .game ? nil : d.maxProgress.flatMap { $0 > 1 ? $0 : nil }
     }
 
     /// "184 / 304 pages", "40 chapters", or "Tap to log progress".

@@ -360,9 +360,13 @@ class MediaDetailsActivity : AppCompatActivity() {
     private fun displayProgress(stored: Int?): Int? =
         if (mediaType == MediaType.GAME) stored?.let { it / 60 } else stored
 
-    /** The total in the unit shown; games have none. */
+    /**
+     * The total in the unit shown, or null when unknown. Games have none. The
+     * server sends 1 when it doesn't know the total (e.g. a book with no page
+     * count), so 1 counts as unknown rather than capping progress at 1.
+     */
     private fun displayMax(item: MediaDetails): Int? =
-        if (mediaType == MediaType.GAME) null else item.maxProgress?.takeIf { it > 0 }
+        if (mediaType == MediaType.GAME) null else item.maxProgress?.takeIf { it > 1 }
 
     /** "184 / 304 pages", "40 chapters", or "Tap to log progress". */
     private fun bindProgress(item: MediaDetails) {
