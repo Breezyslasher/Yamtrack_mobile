@@ -13,6 +13,9 @@ struct MediaDetailView: View {
     @State private var scoreText = ""
     @State private var confirmRemove = false
     @State private var confirmWatchAgain = false
+    @State private var editingProgress = false
+    @State private var progressText = ""
+    @State private var progressTotal: Int?
     @State private var cast: [CastMember] = []
     @State private var providers: WatchProviders?
     @State private var recommendations: [SearchResult] = []
@@ -72,6 +75,14 @@ struct MediaDetailView: View {
             Button("Clear", role: .destructive) { Task { await setScore(nil) } }
             Button("Cancel", role: .cancel) {}
         }
+        .alert("Update progress", isPresented: $editingProgress) {
+            TextField(progressTotal.map { "0 – \($0)" } ?? "0 or more", text: $progressText)
+                .keyboardType(.numberPad)
+            Button("Save") { saveTypedProgress() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(progressUnit.capitalized)
+        }
         .confirmationDialog("Remove from your library?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { Task { await remove() } }
         }
@@ -80,6 +91,67 @@ struct MediaDetailView: View {
             Button(againLabel) { Task { await watchAgain() } }
         } message: {
             Text("It's recorded as completed, finished now. The earlier one stays in your history.")
+        }
+    }
+
+    // MARK: - Progress
+
+    /// Not TV (progress is per episode), and not movies, whose progress the
+    /// server doesn't take.
+    private var showsProgress: Bool {
+        ![MediaType.tv, .season, .episode, .movie].contains(ref.type)
+    }
+
+    /// What progress counts. Games: hours (the server keeps minutes).
+    private var progressUnit: String {
+        switch ref.type {
+        case .book: return "pages"
+        case .manga, .comic: return "chapters"
+        case .game: return "hours"
+        case .boardgame: return "plays"
+        default: return "episodes"
+        }
+    }
+
+    /// Progress in the unit shown: hours for games, else as stored.
+    private func displayProgress(_ d: MediaDetails) -> Int? {
+        guard let stored = d.userEntry?.progress else { return nil }
+        return ref.type == .game ? stored / 60 : stored
+    }
+
+    /// The total in the unit shown, or nil when unknown. Games have none.
+    /// Servers that send null for an unknown total make 1 a real total (a
+    /// one-shot); older ones send 1 for unknown too (a book with no page
+    /// count), so there 1 counts as unknown rather than capping progress.
+    private func displayTotal(_ d: MediaDetails) -> Int? {
+        guard ref.type != .game, let total = d.maxProgress else { return nil }
+        return total >= (appState.sendsNullTotals ? 1 : 2) ? total : nil
+    }
+
+    /// "184 / 304 pages", "40 chapters", or "Tap to log progress".
+    private func progressLabel(_ d: MediaDetails) -> String {
+        let total = displayTotal(d)
+        guard let p = displayProgress(d), !(p == 0 && total == nil) else { return "Tap to log progress" }
+        if let total { return "\(p) / \(total) \(progressUnit)" }
+        return "\(p) \(progressUnit)"
+    }
+
+    /// A whole number from 0 to the total, when known; alerts otherwise.
+    private func saveTypedProgress() {
+        let total = progressTotal
+        guard let value = Int(progressText.trimmingCharacters(in: .whitespaces)), value >= 0,
+              total.map({ value <= $0 }) ?? true else {
+            message = total.map { "Enter a whole number from 0 to \($0)." } ?? "Enter a whole number of 0 or more."
+            return
+        }
+        // Games are typed in hours; the server keeps minutes.
+        let stored = ref.type == .game ? value * 60 : value
+        Task {
+            await perform {
+                guard let client = appState.client else { return }
+                try await client.update(type: ref.type, source: ref.source, mediaId: ref.mediaId,
+                                        TrackingUpdate(progress: stored))
+            }
         }
     }
 
@@ -266,6 +338,17 @@ struct MediaDetailView: View {
                     }
                 }
                 .foregroundStyle(.yellow)
+                if d.tracked && showsProgress {
+                    Button {
+                        progressTotal = displayTotal(d)
+                        progressText = displayProgress(d).map { String($0) } ?? ""
+                        editingProgress = true
+                    } label: {
+                        Label(progressLabel(d), systemImage: "book")
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.accent)
+                }
                 if !d.genres.isEmpty {
                     Text(d.genres.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                 }
@@ -331,6 +414,7 @@ struct MediaDetailView: View {
         defer { loading = false }
         do {
             details = try await client.details(type: ref.type, source: ref.source, mediaId: ref.mediaId)
+            if details?.maxProgress == nil { appState.noteNullTotal() }
             error = nil
             if ref.type == .tv {
                 seasons = ((try? await client.seasons(source: ref.source, showId: ref.mediaId)) ?? [])

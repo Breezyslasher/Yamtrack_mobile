@@ -48,13 +48,14 @@ class MediaDetailsViewModel @Inject constructor(
     private var currentMediaId: String = ""
     private var isTracked: Boolean = false
 
-    fun loadDetails(mediaType: MediaType, source: String, mediaId: String) {
+    /** [quiet]: refresh without the loading spinner hiding the screen. */
+    fun loadDetails(mediaType: MediaType, source: String, mediaId: String, quiet: Boolean = false) {
         currentMediaType = mediaType
         currentSource = source
         currentMediaId = mediaId
 
         viewModelScope.launch {
-            _details.value = Result.Loading
+            if (!quiet) _details.value = Result.Loading
             val result = repository.getMediaDetails(mediaType, source, mediaId)
             _details.value = result
             if (result is Result.Success) {
@@ -226,6 +227,16 @@ class MediaDetailsViewModel @Inject constructor(
         }
     }
 
+    private val _progressError = MutableLiveData<String?>()
+    /** Why the last progress change failed; null once shown. */
+    val progressError: LiveData<String?> = _progressError
+
+    fun progressErrorShown() { _progressError.value = null }
+
+    /** Whether a total of 1 is real (see YamtrackRepository.totalOfOneIsReal). */
+    fun totalOfOneIsReal(): Boolean = repository.totalOfOneIsReal()
+
+    /** Saves progress, quietly unless it fails, then refreshes without the spinner. */
     fun updateProgress(progress: Int) {
         viewModelScope.launch {
             val result = if (isTracked) {
@@ -240,7 +251,8 @@ class MediaDetailsViewModel @Inject constructor(
                     progress = progress
                 )
             }
-            _updateResult.value = applyMutationResult(result)
+            if (result is Result.Error) _progressError.value = result.message
+            loadDetails(currentMediaType, currentSource, currentMediaId, quiet = true)
         }
     }
 

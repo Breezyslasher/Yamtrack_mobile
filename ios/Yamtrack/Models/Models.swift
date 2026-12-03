@@ -190,6 +190,8 @@ struct MediaDetails: Decodable {
     let consumptions: [HistoryEntry]
     /// How many times it was watched / read / played (each consumption).
     let consumptionsNumber: Int
+    /// Episodes, chapters, pages, issues… in all, when the provider knows.
+    let maxProgress: Int?
     let timeToBeat: TimeToBeat?
     let lists: [ListMembership]
 
@@ -200,7 +202,7 @@ struct MediaDetails: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case mediaId, source, mediaType, title, image, synopsis, genres, score, details, tracked, consumptions
-        case timeToBeat, lists, consumptionsNumber
+        case timeToBeat, lists, consumptionsNumber, maxProgress
     }
 
     init(from decoder: Decoder) throws {
@@ -217,6 +219,7 @@ struct MediaDetails: Decodable {
         tracked = (try? c.decodeIfPresent(Bool.self, forKey: .tracked)) ?? false
         consumptions = (try? c.decodeIfPresent([HistoryEntry].self, forKey: .consumptions)) ?? []
         consumptionsNumber = (try? c.decodeIfPresent(Int.self, forKey: .consumptionsNumber)) ?? consumptions.count
+        maxProgress = try? c.decodeIfPresent(Int.self, forKey: .maxProgress)
         timeToBeat = try? c.decodeIfPresent(TimeToBeat.self, forKey: .timeToBeat)
         lists = (try? c.decodeIfPresent([ListMembership].self, forKey: .lists)) ?? []
     }

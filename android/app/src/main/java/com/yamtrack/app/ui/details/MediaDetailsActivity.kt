@@ -217,6 +217,7 @@ class MediaDetailsActivity : AppCompatActivity() {
         binding.tvScore.setOnClickListener {
             showScoreDialog()
         }
+        binding.tvProgress.setOnClickListener { showProgressDialog() }
         // Tap the poster to pick new artwork; long-press for all actions.
         // Artwork is offered only when the server has the endpoints for it.
         lifecycleScope.launch { artworkAvailable = artworkPicker.isAvailable() }
@@ -339,6 +340,89 @@ class MediaDetailsActivity : AppCompatActivity() {
     }
 
     /**
+     * Types whose progress can be set: not TV (progress is per episode) and
+     * not movies, whose progress the server doesn't take.
+     */
+    private val noProgressTypes = setOf(MediaType.TV, MediaType.SEASON, MediaType.EPISODE, MediaType.MOVIE)
+
+    /** What progress counts, by type. Games: hours (the server keeps minutes). */
+    private fun progressUnit(type: MediaType): String = getString(
+        when (type) {
+            MediaType.BOOK -> R.string.unit_pages
+            MediaType.MANGA, MediaType.COMIC -> R.string.unit_chapters
+            MediaType.GAME -> R.string.unit_hours
+            MediaType.BOARDGAME -> R.string.unit_plays
+            else -> R.string.unit_episodes
+        }
+    )
+
+    /** Progress in the unit shown: hours for games, else as stored. */
+    private fun displayProgress(stored: Int?): Int? =
+        if (mediaType == MediaType.GAME) stored?.let { it / 60 } else stored
+
+    /**
+     * The total in the unit shown, or null when unknown. Games have none.
+     * Servers that send null for an unknown total make 1 a real total (a
+     * one-shot); older ones send 1 for unknown too (a book with no page
+     * count), so there 1 counts as unknown rather than capping progress.
+     */
+    private fun displayMax(item: MediaDetails): Int? {
+        if (mediaType == MediaType.GAME) return null
+        val least = if (viewModel.totalOfOneIsReal()) 1 else 2
+        return item.maxProgress?.takeIf { it >= least }
+    }
+
+    /** "184 / 304 pages", "40 chapters", or "Tap to log progress". */
+    private fun bindProgress(item: MediaDetails) {
+        val show = item.tracked && mediaType !in noProgressTypes
+        binding.tvProgress.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
+        val unit = progressUnit(mediaType)
+        val p = displayProgress(item.userProgress)
+        val max = displayMax(item)
+        binding.tvProgress.text = when {
+            p == null || (p == 0 && max == null) -> getString(R.string.tap_to_log_progress)
+            max != null -> "$p / $max $unit"
+            else -> "$p $unit"
+        }
+    }
+
+    /** Like the score dialog: a whole number from 0 to the total, when known. */
+    private fun showProgressDialog() {
+        val item = (viewModel.details.value as? Result.Success)?.data ?: return
+        val current = displayProgress(item.userProgress)
+        val max = displayMax(item)
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            hint = if (max != null) getString(R.string.progress_hint, max) else getString(R.string.progress_hint_open)
+            current?.let {
+                setText(it.toString())
+                setSelection(text.length)
+            }
+        }
+        val padding = (resources.displayMetrics.density * 20).toInt()
+        val container = android.widget.FrameLayout(this).apply {
+            setPadding(padding, padding / 2, padding, 0)
+            addView(input)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.update_progress_title)
+            .setView(container)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val parsed = input.text.toString().trim().toIntOrNull()
+                if (parsed == null || parsed < 0 || (max != null && parsed > max)) {
+                    Toast.makeText(this, input.hint, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                // Games are typed in hours; the server keeps minutes.
+                viewModel.updateProgress(if (mediaType == MediaType.GAME) parsed * 60 else parsed)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /**
      * "Watch again" (Read / Play again by type) for tracked media other than
      * tv, whose re-watches are per episode. Adds a completed consumption.
      */
@@ -425,6 +509,13 @@ class MediaDetailsActivity : AppCompatActivity() {
             }
         }
 
+        viewModel.progressError.observe(this) { message ->
+            if (message != null) {
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                viewModel.progressErrorShown()
+            }
+        }
+
         viewModel.watchAgainResult.observe(this) { opResult ->
             val text = when (opResult) {
                 is MediaDetailsViewModel.OperationResult.Success -> getString(R.string.watch_again_added)
@@ -505,6 +596,7 @@ class MediaDetailsActivity : AppCompatActivity() {
 
     private fun displayDetails(item: MediaDetails) {
         bindWatchAgain(item)
+        bindProgress(item)
         binding.apply {
             val displayTitle = item.title.orEmpty()
             toolbar.title = displayTitle

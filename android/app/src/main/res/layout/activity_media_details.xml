@@ -118,6 +118,23 @@
                             android:textSize="16sp"
                             app:drawableTint="@color/gold" />
 
+                        <!-- Your progress, e.g. "184 / 304 pages"; tap to type it. -->
+                        <TextView
+                            android:id="@+id/tvProgress"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:drawableStart="@drawable/ic_book"
+                            android:drawablePadding="4dp"
+                            android:padding="4dp"
+                            android:textColor="@color/primary_light"
+                            android:textSize="16sp"
+                            android:visibility="gone"
+                            app:drawableTint="@color/primary_light" />
+
                         <com.google.android.material.chip.ChipGroup
                             android:id="@+id/chipGroupGenres"
                             android:layout_width="match_parent"

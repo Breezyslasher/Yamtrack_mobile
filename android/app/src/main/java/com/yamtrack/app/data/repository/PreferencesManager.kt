@@ -60,6 +60,23 @@ class PreferencesManager @Inject constructor(
         )
     }
 
+    /** What the app has learned about each server; not secret, read synchronously. */
+    private val serverTraits by lazy {
+        context.getSharedPreferences("yamtrack_server_traits", Context.MODE_PRIVATE)
+    }
+
+    /**
+     * Whether [serverUrl] sends `max_progress: null` for an unknown total.
+     * Older servers send 1 instead, so on them a total of 1 means unknown.
+     */
+    fun sendsNullTotals(serverUrl: String?): Boolean =
+        serverUrl != null && serverTraits.getBoolean("null_totals:$serverUrl", false)
+
+    fun markSendsNullTotals(serverUrl: String?) {
+        if (serverUrl == null || sendsNullTotals(serverUrl)) return
+        serverTraits.edit().putBoolean("null_totals:$serverUrl", true).apply()
+    }
+
     private val _apiToken = MutableStateFlow<String?>(null)
     val apiToken: Flow<String?> = _apiToken.asStateFlow()
 

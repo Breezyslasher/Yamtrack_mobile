@@ -106,6 +106,15 @@
     <!-- Dialogs / toasts -->
     <string name="updated">Updated</string>
     <string name="watch_again">Watch again</string>
+    <string name="tap_to_log_progress">Tap to log progress</string>
+    <string name="update_progress_title">Update progress</string>
+    <string name="progress_hint">0 – %d</string>
+    <string name="progress_hint_open">0 or more</string>
+    <string name="unit_episodes">episodes</string>
+    <string name="unit_hours">hours</string>
+    <string name="unit_chapters">chapters</string>
+    <string name="unit_pages">pages</string>
+    <string name="unit_plays">plays</string>
     <string name="read_again">Read again</string>
     <string name="play_again">Play again</string>
     <string name="watch_again_confirm_title">Add another watch?</string>
