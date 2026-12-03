@@ -233,6 +233,9 @@ class MediaDetailsViewModel @Inject constructor(
 
     fun progressErrorShown() { _progressError.value = null }
 
+    /** Whether a total of 1 is real (see YamtrackRepository.totalOfOneIsReal). */
+    fun totalOfOneIsReal(): Boolean = repository.totalOfOneIsReal()
+
     /** Saves progress, quietly unless it fails, then refreshes without the spinner. */
     fun updateProgress(progress: Int) {
         viewModelScope.launch {

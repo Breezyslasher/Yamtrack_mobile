@@ -15,11 +15,17 @@ final class AppState {
     private(set) var coverOverrides: [String: String] = [:]
     /// A yamtrack:// link waiting to be opened (e.g. one tapped while signed out).
     var pendingLink: DeepLink?
+    /// Whether this server sends a null total (`max_progress`) when it doesn't
+    /// know it. Older servers send 1 instead, so on them 1 means unknown; on
+    /// servers that send null, 1 is a real total (a one-shot).
+    private(set) var sendsNullTotals = false
+
     /// Whether the server has the artwork endpoints; nil until asked.
     private(set) var artworkSupported: Bool?
 
     init() {
         serverURL = UserDefaults.standard.string(forKey: Self.serverKey) ?? ""
+        sendsNullTotals = UserDefaults.standard.bool(forKey: Self.nullTotalsKey(serverURL))
         if !serverURL.isEmpty, let token = Keychain.load() {
             client = APIClient(baseURL: serverURL, token: token)
         }
@@ -42,6 +48,7 @@ final class AppState {
         }
         serverURL = candidate.baseURL
         UserDefaults.standard.set(serverURL, forKey: Self.serverKey)
+        sendsNullTotals = UserDefaults.standard.bool(forKey: Self.nullTotalsKey(serverURL))
         Keychain.save(token.trimmingCharacters(in: .whitespacesAndNewlines))
         coverOverrides = [:]
         artworkSupported = nil
@@ -54,6 +61,19 @@ final class AppState {
         client = nil
         coverOverrides = [:]
         artworkSupported = nil
+    }
+
+    // MARK: Totals
+
+    private static func nullTotalsKey(_ server: String) -> String { "nullTotals:\(server)" }
+
+    /// A details response had a null total: older servers never send one, so
+    /// this server tells unknown totals apart from a real 1.
+    @MainActor
+    func noteNullTotal() {
+        guard !sendsNullTotals else { return }
+        sendsNullTotals = true
+        UserDefaults.standard.set(true, forKey: Self.nullTotalsKey(serverURL))
     }
 
     // MARK: Artwork

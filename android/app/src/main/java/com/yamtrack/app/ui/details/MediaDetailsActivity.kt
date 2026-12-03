@@ -361,12 +361,16 @@ class MediaDetailsActivity : AppCompatActivity() {
         if (mediaType == MediaType.GAME) stored?.let { it / 60 } else stored
 
     /**
-     * The total in the unit shown, or null when unknown. Games have none. The
-     * server sends 1 when it doesn't know the total (e.g. a book with no page
-     * count), so 1 counts as unknown rather than capping progress at 1.
+     * The total in the unit shown, or null when unknown. Games have none.
+     * Servers that send null for an unknown total make 1 a real total (a
+     * one-shot); older ones send 1 for unknown too (a book with no page
+     * count), so there 1 counts as unknown rather than capping progress.
      */
-    private fun displayMax(item: MediaDetails): Int? =
-        if (mediaType == MediaType.GAME) null else item.maxProgress?.takeIf { it > 1 }
+    private fun displayMax(item: MediaDetails): Int? {
+        if (mediaType == MediaType.GAME) return null
+        val least = if (viewModel.totalOfOneIsReal()) 1 else 2
+        return item.maxProgress?.takeIf { it >= least }
+    }
 
     /** "184 / 304 pages", "40 chapters", or "Tap to log progress". */
     private fun bindProgress(item: MediaDetails) {

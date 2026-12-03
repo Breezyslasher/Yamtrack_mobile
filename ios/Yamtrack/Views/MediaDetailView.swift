@@ -119,11 +119,13 @@ struct MediaDetailView: View {
         return ref.type == .game ? stored / 60 : stored
     }
 
-    /// The total in the unit shown, or nil when unknown. Games have none. The
-    /// server sends 1 when it doesn't know the total (e.g. a book with no page
-    /// count), so 1 counts as unknown rather than capping progress at 1.
+    /// The total in the unit shown, or nil when unknown. Games have none.
+    /// Servers that send null for an unknown total make 1 a real total (a
+    /// one-shot); older ones send 1 for unknown too (a book with no page
+    /// count), so there 1 counts as unknown rather than capping progress.
     private func displayTotal(_ d: MediaDetails) -> Int? {
-        ref.type == .game ? nil : d.maxProgress.flatMap { $0 > 1 ? $0 : nil }
+        guard ref.type != .game, let total = d.maxProgress else { return nil }
+        return total >= (appState.sendsNullTotals ? 1 : 2) ? total : nil
     }
 
     /// "184 / 304 pages", "40 chapters", or "Tap to log progress".
@@ -412,6 +414,7 @@ struct MediaDetailView: View {
         defer { loading = false }
         do {
             details = try await client.details(type: ref.type, source: ref.source, mediaId: ref.mediaId)
+            if details?.maxProgress == nil { appState.noteNullTotal() }
             error = nil
             if ref.type == .tv {
                 seasons = ((try? await client.seasons(source: ref.source, showId: ref.mediaId)) ?? [])

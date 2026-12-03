@@ -30,7 +30,8 @@ class YamtrackRepository @Inject constructor(
     private val api: YamtrackApi,
     private val tokenProvider: TokenProvider,
     private val baseUrlProvider: BaseUrlProvider,
-    private val moshi: Moshi
+    private val moshi: Moshi,
+    private val preferencesManager: PreferencesManager
 ) {
     private val apiErrorAdapter by lazy { moshi.adapter(ApiError::class.java) }
 
@@ -163,7 +164,20 @@ class YamtrackRepository @Inject constructor(
         mediaId: String
     ): Result<MediaDetails> = apiCall {
         api.getMediaDetails(mediaType.value, source, mediaId)
+    }.also { result ->
+        // Older servers never send a null total (they send 1 for unknown),
+        // so a null one means this server tells unknown totals apart.
+        if (result is Result.Success && result.data.maxProgress == null) {
+            preferencesManager.markSendsNullTotals(baseUrlProvider.getBaseUrl())
+        }
     }
+
+    /**
+     * Whether a total (`max_progress`) of 1 from this server is real. On
+     * older servers it also stands for "unknown", e.g. a book with no page
+     * count; servers that send null for unknown make 1 a real total.
+     */
+    fun totalOfOneIsReal(): Boolean = preferencesManager.sendsNullTotals(baseUrlProvider.getBaseUrl())
 
     suspend fun addMedia(
         mediaType: MediaType,
