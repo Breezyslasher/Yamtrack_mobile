@@ -8,7 +8,11 @@ import com.yamtrack.app.data.model.*
 import com.yamtrack.app.data.repository.ArtworkOverrides
 import com.yamtrack.app.data.repository.YamtrackRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
@@ -48,13 +52,14 @@ class MediaDetailsViewModel @Inject constructor(
     private var currentMediaId: String = ""
     private var isTracked: Boolean = false
 
-    fun loadDetails(mediaType: MediaType, source: String, mediaId: String) {
+    /** [quiet]: refresh without the loading spinner hiding the screen. */
+    fun loadDetails(mediaType: MediaType, source: String, mediaId: String, quiet: Boolean = false) {
         currentMediaType = mediaType
         currentSource = source
         currentMediaId = mediaId
 
         viewModelScope.launch {
-            _details.value = Result.Loading
+            if (!quiet) _details.value = Result.Loading
             val result = repository.getMediaDetails(mediaType, source, mediaId)
             _details.value = result
             if (result is Result.Success) {
@@ -226,21 +231,43 @@ class MediaDetailsViewModel @Inject constructor(
         }
     }
 
+    private var progressJob: Job? = null
+
+    private val _progressError = MutableLiveData<String?>()
+    /** Why the last progress change failed; null once shown. */
+    val progressError: LiveData<String?> = _progressError
+
+    fun progressErrorShown() { _progressError.value = null }
+
+    /** A progress change is waiting to be sent; the screen keeps showing it. */
+    val progressPending: Boolean get() = progressJob?.isActive == true
+
+    /**
+     * Saves progress shortly after the last change, so tapping + several
+     * times sends one request. Quiet on success; the details reload either
+     * way so the screen shows what the server has.
+     */
     fun updateProgress(progress: Int) {
-        viewModelScope.launch {
-            val result = if (isTracked) {
-                repository.updateMedia(
-                    currentMediaType, currentSource, currentMediaId,
-                    UpdateMediaRequest(progress = progress)
-                )
-            } else {
-                repository.addMedia(
-                    currentMediaType, currentSource, currentMediaId,
-                    status = MediaStatus.PLANNING,
-                    progress = progress
-                )
+        progressJob?.cancel()
+        progressJob = viewModelScope.launch {
+            delay(PROGRESS_SAVE_DELAY_MS)
+            // Once sent, let the request finish even if another change follows.
+            val result = withContext(NonCancellable) {
+                if (isTracked) {
+                    repository.updateMedia(
+                        currentMediaType, currentSource, currentMediaId,
+                        UpdateMediaRequest(progress = progress)
+                    )
+                } else {
+                    repository.addMedia(
+                        currentMediaType, currentSource, currentMediaId,
+                        status = MediaStatus.PLANNING,
+                        progress = progress
+                    )
+                }
             }
-            _updateResult.value = applyMutationResult(result)
+            if (result is Result.Error) _progressError.value = result.message
+            loadDetails(currentMediaType, currentSource, currentMediaId, quiet = true)
         }
     }
 
@@ -271,6 +298,7 @@ class MediaDetailsViewModel @Inject constructor(
     companion object {
         /** Media types the server can return a cast for. */
         private val CAST_TYPES = setOf(MediaType.MOVIE, MediaType.TV, MediaType.ANIME)
+        private const val PROGRESS_SAVE_DELAY_MS = 700L
     }
 
     sealed class OperationResult {

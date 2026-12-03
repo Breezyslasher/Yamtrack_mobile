@@ -13,6 +13,12 @@ struct MediaDetailView: View {
     @State private var scoreText = ""
     @State private var confirmRemove = false
     @State private var confirmWatchAgain = false
+    /// Progress shown ahead of the server while a change waits to be saved.
+    @State private var shownProgress: Int?
+    @State private var progressSave: Task<Void, Never>?
+    @State private var editingProgress = false
+    @State private var progressText = ""
+    @State private var progressTotal: Int?
     @State private var cast: [CastMember] = []
     @State private var providers: WatchProviders?
     @State private var recommendations: [SearchResult] = []
@@ -72,6 +78,20 @@ struct MediaDetailView: View {
             Button("Clear", role: .destructive) { Task { await setScore(nil) } }
             Button("Cancel", role: .cancel) {}
         }
+        .alert("Set progress", isPresented: $editingProgress) {
+            TextField(ref.type == .game ? "Hours played" : "Progress", text: $progressText)
+                .keyboardType(ref.type == .game ? .decimalPad : .numberPad)
+            Button("Save") { saveTypedProgress() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if ref.type == .game {
+                Text("Hours played, e.g. 12.5")
+            } else if let total = progressTotal {
+                Text("\(progressUnit.capitalized) so far, of \(total)")
+            } else {
+                Text("\(progressUnit.capitalized) so far")
+            }
+        }
         .confirmationDialog("Remove from your library?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { Task { await remove() } }
         }
@@ -81,6 +101,128 @@ struct MediaDetailView: View {
         } message: {
             Text("It's recorded as completed, finished now. The earlier one stays in your history.")
         }
+    }
+
+    // MARK: - Progress
+
+    /// Types tracked by a number: episodes, chapters, pages, issues, plays,
+    /// or for games the time played (minutes on the server).
+    private static let progressTypes: Set<MediaType> = [.anime, .manga, .book, .comic, .game, .boardgame]
+
+    private var progressUnit: String {
+        switch ref.type {
+        case .anime: return "episodes"
+        case .manga: return "chapters"
+        case .book: return "pages"
+        case .comic: return "issues"
+        case .boardgame: return "plays"
+        default: return ""
+        }
+    }
+
+    private func progressSection(_ d: MediaDetails) -> some View {
+        let total = ref.type == .game ? nil : d.maxProgress.flatMap { $0 > 0 ? $0 : nil }
+        let value = shownProgress ?? d.userEntry?.progress ?? 0
+        let step = ref.type == .game ? 60 : 1
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Button {
+                    progressTotal = total
+                    progressText = editText(value)
+                    editingProgress = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Progress").font(.caption).foregroundStyle(.secondary)
+                        Text(progressLabel(value, total: total)).font(.headline)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Type your progress")
+
+                Button { setProgress(value - step, total: total) } label: {
+                    Image(systemName: "minus").frame(width: 28, height: 28)
+                }
+                .buttonStyle(.bordered)
+                .disabled(value <= 0)
+                .accessibilityLabel("Decrease progress")
+
+                Button { setProgress(value + step, total: total) } label: {
+                    Image(systemName: "plus").frame(width: 28, height: 28)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(total.map { value >= $0 } ?? false)
+                .accessibilityLabel("Increase progress")
+            }
+            if let total {
+                ProgressView(value: Double(min(value, total)), total: Double(total))
+                    .tint(Theme.accent)
+            }
+        }
+    }
+
+    private func progressLabel(_ value: Int, total: Int?) -> String {
+        if ref.type == .game { return "\(Self.formatMinutes(value)) played" }
+        if let total { return "\(value) / \(total) \(progressUnit)" }
+        return "\(value) \(progressUnit)"
+    }
+
+    /// "12h 30m", "45m", "0m".
+    private static func formatMinutes(_ minutes: Int) -> String {
+        let h = minutes / 60, m = minutes % 60
+        if h > 0 && m > 0 { return "\(h)h \(m)m" }
+        if h > 0 { return "\(h)h" }
+        return "\(m)m"
+    }
+
+    private func editText(_ value: Int) -> String {
+        guard ref.type == .game else { return String(value) }
+        let hours = Double(value) / 60
+        return hours == hours.rounded() ? String(Int(hours)) : String(format: "%.2f", hours)
+    }
+
+    private func saveTypedProgress() {
+        let text = progressText.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        let value: Int?
+        if ref.type == .game {
+            value = Double(text).map { Int(($0 * 60).rounded()) }
+        } else {
+            value = Int(text)
+        }
+        guard let value, value >= 0 else {
+            message = "Enter a number of 0 or more."
+            return
+        }
+        setProgress(value, total: progressTotal)
+    }
+
+    /// Shows the new progress at once and saves it shortly after the last
+    /// change, so tapping + several times sends one request.
+    private func setProgress(_ value: Int, total: Int?) {
+        var next = Swift.max(0, value)
+        if let total { next = Swift.min(next, total) }
+        shownProgress = next
+        progressSave?.cancel()
+        progressSave = Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            if Task.isCancelled { return }
+            // Once sent, the request finishes even if another change follows.
+            await Task { await saveProgress(next) }.value
+        }
+    }
+
+    private func saveProgress(_ value: Int) async {
+        guard let client = appState.client else { return }
+        do {
+            try await client.update(type: ref.type, source: ref.source, mediaId: ref.mediaId,
+                                    TrackingUpdate(progress: value))
+        } catch {
+            message = error.localizedDescription
+        }
+        await load()
+        // Show the server's value, unless a newer change is waiting.
+        if shownProgress == value { shownProgress = nil }
     }
 
     /// Tracked media other than tv (whose re-watches are per episode) can
@@ -128,6 +270,7 @@ struct MediaDetailView: View {
                 }
                 if d.type == .game, let ttb = d.timeToBeat, !ttb.isEmpty { timeToBeatSection(ttb) }
                 statusSection(d)
+                if d.tracked, Self.progressTypes.contains(ref.type) { progressSection(d) }
                 if let providers { ProvidersSection(providers: providers, openURL: { openURL($0) }) }
                 if !seasons.isEmpty { seasonsSection }
                 if !cast.isEmpty { castSection }
