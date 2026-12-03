@@ -13,9 +13,6 @@ struct MediaDetailView: View {
     @State private var scoreText = ""
     @State private var confirmRemove = false
     @State private var confirmWatchAgain = false
-    /// Progress shown ahead of the server while a change waits to be saved.
-    @State private var shownProgress: Int?
-    @State private var progressSave: Task<Void, Never>?
     @State private var editingProgress = false
     @State private var progressText = ""
     @State private var progressTotal: Int?
@@ -78,19 +75,13 @@ struct MediaDetailView: View {
             Button("Clear", role: .destructive) { Task { await setScore(nil) } }
             Button("Cancel", role: .cancel) {}
         }
-        .alert("Set progress", isPresented: $editingProgress) {
-            TextField(ref.type == .game ? "Hours played" : "Progress", text: $progressText)
-                .keyboardType(ref.type == .game ? .decimalPad : .numberPad)
+        .alert("Update progress", isPresented: $editingProgress) {
+            TextField(progressTotal.map { "0 – \($0)" } ?? "0 or more", text: $progressText)
+                .keyboardType(.numberPad)
             Button("Save") { saveTypedProgress() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            if ref.type == .game {
-                Text("Hours played, e.g. 12.5")
-            } else if let total = progressTotal {
-                Text("\(progressUnit.capitalized) so far, of \(total)")
-            } else {
-                Text("\(progressUnit.capitalized) so far")
-            }
+            Text(progressUnit.capitalized)
         }
         .confirmationDialog("Remove from your library?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { Task { await remove() } }
@@ -105,124 +96,59 @@ struct MediaDetailView: View {
 
     // MARK: - Progress
 
-    /// Types tracked by a number: episodes, chapters, pages, issues, plays,
-    /// or for games the time played (minutes on the server).
-    private static let progressTypes: Set<MediaType> = [.anime, .manga, .book, .comic, .game, .boardgame]
+    /// Not TV (progress is per episode), and not movies, whose progress the
+    /// server doesn't take.
+    private var showsProgress: Bool {
+        ![MediaType.tv, .season, .episode, .movie].contains(ref.type)
+    }
 
+    /// What progress counts. Games: hours (the server keeps minutes).
     private var progressUnit: String {
         switch ref.type {
-        case .anime: return "episodes"
-        case .manga: return "chapters"
         case .book: return "pages"
-        case .comic: return "issues"
+        case .manga, .comic: return "chapters"
+        case .game: return "hours"
         case .boardgame: return "plays"
-        default: return ""
+        default: return "episodes"
         }
     }
 
-    private func progressSection(_ d: MediaDetails) -> some View {
-        let total = ref.type == .game ? nil : d.maxProgress.flatMap { $0 > 0 ? $0 : nil }
-        let value = shownProgress ?? d.userEntry?.progress ?? 0
-        let step = ref.type == .game ? 60 : 1
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Button {
-                    progressTotal = total
-                    progressText = editText(value)
-                    editingProgress = true
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Progress").font(.caption).foregroundStyle(.secondary)
-                        Text(progressLabel(value, total: total)).font(.headline)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Type your progress")
-
-                Button { setProgress(value - step, total: total) } label: {
-                    Image(systemName: "minus").frame(width: 28, height: 28)
-                }
-                .buttonStyle(.bordered)
-                .disabled(value <= 0)
-                .accessibilityLabel("Decrease progress")
-
-                Button { setProgress(value + step, total: total) } label: {
-                    Image(systemName: "plus").frame(width: 28, height: 28)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(total.map { value >= $0 } ?? false)
-                .accessibilityLabel("Increase progress")
-            }
-            if let total {
-                ProgressView(value: Double(min(value, total)), total: Double(total))
-                    .tint(Theme.accent)
-            }
-        }
+    /// Progress in the unit shown: hours for games, else as stored.
+    private func displayProgress(_ d: MediaDetails) -> Int? {
+        guard let stored = d.userEntry?.progress else { return nil }
+        return ref.type == .game ? stored / 60 : stored
     }
 
-    private func progressLabel(_ value: Int, total: Int?) -> String {
-        if ref.type == .game { return "\(Self.formatMinutes(value)) played" }
-        if let total { return "\(value) / \(total) \(progressUnit)" }
-        return "\(value) \(progressUnit)"
+    /// The total in the unit shown; games have none.
+    private func displayTotal(_ d: MediaDetails) -> Int? {
+        ref.type == .game ? nil : d.maxProgress.flatMap { $0 > 0 ? $0 : nil }
     }
 
-    /// "12h 30m", "45m", "0m".
-    private static func formatMinutes(_ minutes: Int) -> String {
-        let h = minutes / 60, m = minutes % 60
-        if h > 0 && m > 0 { return "\(h)h \(m)m" }
-        if h > 0 { return "\(h)h" }
-        return "\(m)m"
+    /// "184 / 304 pages", "40 chapters", or "Tap to log progress".
+    private func progressLabel(_ d: MediaDetails) -> String {
+        let total = displayTotal(d)
+        guard let p = displayProgress(d), !(p == 0 && total == nil) else { return "Tap to log progress" }
+        if let total { return "\(p) / \(total) \(progressUnit)" }
+        return "\(p) \(progressUnit)"
     }
 
-    private func editText(_ value: Int) -> String {
-        guard ref.type == .game else { return String(value) }
-        let hours = Double(value) / 60
-        return hours == hours.rounded() ? String(Int(hours)) : String(format: "%.2f", hours)
-    }
-
+    /// A whole number from 0 to the total, when known; alerts otherwise.
     private func saveTypedProgress() {
-        let text = progressText.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-        let value: Int?
-        if ref.type == .game {
-            value = Double(text).map { Int(($0 * 60).rounded()) }
-        } else {
-            value = Int(text)
-        }
-        guard let value, value >= 0 else {
-            message = "Enter a number of 0 or more."
+        let total = progressTotal
+        guard let value = Int(progressText.trimmingCharacters(in: .whitespaces)), value >= 0,
+              total.map({ value <= $0 }) ?? true else {
+            message = total.map { "Enter a whole number from 0 to \($0)." } ?? "Enter a whole number of 0 or more."
             return
         }
-        setProgress(value, total: progressTotal)
-    }
-
-    /// Shows the new progress at once and saves it shortly after the last
-    /// change, so tapping + several times sends one request.
-    private func setProgress(_ value: Int, total: Int?) {
-        var next = Swift.max(0, value)
-        if let total { next = Swift.min(next, total) }
-        shownProgress = next
-        progressSave?.cancel()
-        progressSave = Task {
-            try? await Task.sleep(for: .milliseconds(700))
-            if Task.isCancelled { return }
-            // Once sent, the request finishes even if another change follows.
-            await Task { await saveProgress(next) }.value
+        // Games are typed in hours; the server keeps minutes.
+        let stored = ref.type == .game ? value * 60 : value
+        Task {
+            await perform {
+                guard let client = appState.client else { return }
+                try await client.update(type: ref.type, source: ref.source, mediaId: ref.mediaId,
+                                        TrackingUpdate(progress: stored))
+            }
         }
-    }
-
-    private func saveProgress(_ value: Int) async {
-        guard let client = appState.client else { return }
-        do {
-            try await client.update(type: ref.type, source: ref.source, mediaId: ref.mediaId,
-                                    TrackingUpdate(progress: value))
-        } catch {
-            message = error.localizedDescription
-        }
-        await load()
-        // Show the server's value, unless a newer change is waiting.
-        if shownProgress == value { shownProgress = nil }
     }
 
     /// Tracked media other than tv (whose re-watches are per episode) can
@@ -270,7 +196,6 @@ struct MediaDetailView: View {
                 }
                 if d.type == .game, let ttb = d.timeToBeat, !ttb.isEmpty { timeToBeatSection(ttb) }
                 statusSection(d)
-                if d.tracked, Self.progressTypes.contains(ref.type) { progressSection(d) }
                 if let providers { ProvidersSection(providers: providers, openURL: { openURL($0) }) }
                 if !seasons.isEmpty { seasonsSection }
                 if !cast.isEmpty { castSection }
@@ -409,6 +334,17 @@ struct MediaDetailView: View {
                     }
                 }
                 .foregroundStyle(.yellow)
+                if d.tracked && showsProgress {
+                    Button {
+                        progressTotal = displayTotal(d)
+                        progressText = displayProgress(d).map { String($0) } ?? ""
+                        editingProgress = true
+                    } label: {
+                        Label(progressLabel(d), systemImage: "book")
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.accent)
+                }
                 if !d.genres.isEmpty {
                     Text(d.genres.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                 }
