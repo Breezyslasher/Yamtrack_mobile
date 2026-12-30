@@ -20,6 +20,11 @@ extension APIClient {
     }
 
     /// Uses the server's region preference; without one (400), the device's.
+    /// Ratings on other sites from MDBList (TMDB movies and series, MAL anime).
+    func ratings(type: MediaType, source: String, mediaId: String) async throws -> MediaRatings {
+        try await get(mediaPath(type, source, mediaId) + "ratings/")
+    }
+
     func providers(type: MediaType, source: String, mediaId: String) async throws -> WatchProviders {
         let path = mediaPath(type, source, mediaId) + "providers/"
         do {

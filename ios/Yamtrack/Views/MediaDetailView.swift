@@ -18,6 +18,7 @@ struct MediaDetailView: View {
     @State private var progressTotal: Int?
     @State private var cast: [CastMember] = []
     @State private var providers: WatchProviders?
+    @State private var ratings: MediaRatings?
     @State private var recommendations: [SearchResult] = []
     @State private var extrasLoaded = false
     @State private var artworkTarget: ArtworkTarget?
@@ -91,6 +92,50 @@ struct MediaDetailView: View {
             Button(againLabel) { Task { await watchAgain() } }
         } message: {
             Text("It's recorded as completed, finished now. The earlier one stays in your history.")
+        }
+    }
+
+    // MARK: - Ratings
+
+    /// A tile per site, opening the title there, and MDBList's credit, which
+    /// it asks clients to show with the ratings.
+    private func ratingsSection(_ ratings: MediaRatings) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(ratings.ratings, id: \.self) { rating in
+                        if let value = rating.display {
+                            ratingTile(rating, value: value)
+                        }
+                    }
+                }
+            }
+            let credit = ratings.attribution ?? "Data via MDBList"
+            if let link = ratings.attributionUrl.flatMap(URL.init(string:)) {
+                Link(credit, destination: link).font(.caption2).foregroundStyle(.secondary)
+            } else {
+                Text(credit).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func ratingTile(_ rating: MediaRating, value: String) -> some View {
+        let name = rating.name ?? rating.source ?? ""
+        let tile = VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.headline)
+            Text(name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(minWidth: 72, alignment: .leading)
+        .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(name): \(value)")
+        if let link = rating.url.flatMap(URL.init(string:)) {
+            Link(destination: link) { tile }.buttonStyle(.plain)
+        } else {
+            tile
         }
     }
 
@@ -192,6 +237,7 @@ struct MediaDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header(d)
+                if let ratings { ratingsSection(ratings) }
                 if let synopsis = d.synopsis, !synopsis.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Overview").font(.headline)
@@ -433,9 +479,11 @@ struct MediaDetailView: View {
         async let rec = fetchRecommendations(client)
         async let castList = fetchCast(client)
         async let whereToWatch = fetchProviders(client)
+        async let siteRatings = fetchRatings(client)
         recommendations = await rec
         cast = await castList
         providers = await whereToWatch
+        ratings = await siteRatings
     }
 
     private func fetchRecommendations(_ client: APIClient) async -> [SearchResult] {
@@ -446,6 +494,16 @@ struct MediaDetailView: View {
     private func fetchCast(_ client: APIClient) async -> [CastMember] {
         guard [MediaType.movie, .tv, .anime].contains(ref.type) else { return [] }
         return (try? await client.cast(type: ref.type, source: ref.source, mediaId: ref.mediaId)) ?? []
+    }
+
+    /// Hidden when the server has no MDBList key, no ratings, or no endpoint.
+    private func fetchRatings(_ client: APIClient) async -> MediaRatings? {
+        let supported = (ref.type == .movie || ref.type == .tv) ? ref.source == "tmdb"
+            : ref.type == .anime && ref.source == "mal"
+        guard supported,
+              let result = try? await client.ratings(type: ref.type, source: ref.source, mediaId: ref.mediaId),
+              result.enabled, result.ratings.contains(where: { $0.display != nil }) else { return nil }
+        return result
     }
 
     private func fetchProviders(_ client: APIClient) async -> WatchProviders? {

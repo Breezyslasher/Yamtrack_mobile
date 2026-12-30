@@ -107,6 +107,8 @@
     <string name="updated">Updated</string>
     <string name="watch_again">Watch again</string>
     <string name="tap_to_log_progress">Tap to log progress</string>
+    <string name="rating_description">%1$s: %2$s</string>
+    <string name="ratings_attribution">Data via MDBList</string>
     <string name="update_progress_title">Update progress</string>
     <string name="progress_hint">0 – %d</string>
     <string name="progress_hint_open">0 or more</string>

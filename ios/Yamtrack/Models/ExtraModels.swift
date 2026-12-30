@@ -175,3 +175,52 @@ struct EpisodeDetail: Decodable {
         details = (try? c.decodeIfPresent([String: JSONValue].self, forKey: .details)) ?? [:]
     }
 }
+
+/// GET /api/v1/media/{type}/{source}/{id}/ratings/: the title's ratings on
+/// other sites (Rotten Tomatoes, IMDb, Metacritic, Letterboxd…) from MDBList.
+/// `enabled` is false when the server has no MDBList key; show `attribution`,
+/// linked to `attributionUrl`, with the ratings.
+struct MediaRatings: Decodable {
+    let enabled: Bool
+    let ratings: [MediaRating]
+    let attribution: String?
+    let attributionUrl: String?
+
+    enum CodingKeys: String, CodingKey { case enabled, ratings, attribution, attributionUrl }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? false
+        ratings = (try? c.decodeIfPresent([MediaRating].self, forKey: .ratings)) ?? []
+        attribution = try? c.decodeIfPresent(String.self, forKey: .attribution)
+        attributionUrl = try? c.decodeIfPresent(String.self, forKey: .attributionUrl)
+    }
+}
+
+/// One site's rating: `value` on the site's own scale, `score` out of 100.
+struct MediaRating: Decodable, Hashable {
+    let source: String?
+    let name: String?
+    let value: Double?
+    let score: Double?
+    let url: String?
+
+    /// The rating as its site shows it ("8.7/10", "83%", "4.2/5", "73"),
+    /// or nil when there is none.
+    var display: String? {
+        func whole(_ v: Double) -> String { String(Int(v.rounded())) }
+        func decimal(_ v: Double) -> String {
+            let text = String(format: "%.1f", v)
+            return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+        }
+        switch source {
+        case "tomatoes", "popcorn", "trakt", "tmdb": return (value ?? score).map { "\(whole($0))%" }
+        case "metacritic": return (value ?? score).map(whole)
+        case "imdb", "metacriticuser", "myanimelist": return value.map { "\(decimal($0))/10" }
+        case "letterboxd": return value.map { "\(decimal($0))/5" }
+        case "rogerebert": return value.map { "\(decimal($0))/4" }
+        // A site the app doesn't know: its 0-100 score reads the same anywhere.
+        default: return score.map { "\(whole($0))/100" } ?? value.map(decimal)
+        }
+    }
+}

@@ -340,6 +340,38 @@ class MediaDetailsActivity : AppCompatActivity() {
     }
 
     /**
+     * A tile per site ("8.7/10 · IMDb"), opening the title on that site, and
+     * MDBList's credit, which it asks clients to show with the ratings.
+     */
+    private fun bindRatings(ratings: com.yamtrack.app.data.model.MediaRatings?) {
+        val shown = ratings?.ratings.orEmpty().mapNotNull { r -> RatingFormat.value(r)?.let { r to it } }
+        binding.llRatings.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
+        binding.llRatingItems.removeAllViews()
+        if (shown.isEmpty()) return
+        val inflater = layoutInflater
+        shown.forEach { (rating, value) ->
+            val tile = com.yamtrack.app.databinding.ItemRatingBinding.inflate(inflater, binding.llRatingItems, false)
+            val name = rating.name ?: rating.source.orEmpty()
+            tile.tvRatingValue.text = value
+            tile.tvRatingName.text = name
+            tile.root.contentDescription = getString(R.string.rating_description, name, value)
+            val url = rating.url
+            if (url.isNullOrBlank()) {
+                tile.root.isClickable = false
+                tile.root.foreground = null
+            } else {
+                tile.root.setOnClickListener { ProviderLauncher.openInBrowser(this, url) }
+            }
+            binding.llRatingItems.addView(tile.root)
+        }
+        binding.tvRatingsAttribution.text = ratings?.attribution ?: getString(R.string.ratings_attribution)
+        val attributionUrl = ratings?.attributionUrl
+        binding.tvRatingsAttribution.setOnClickListener(
+            attributionUrl?.let { link -> View.OnClickListener { ProviderLauncher.openInBrowser(this, link) } }
+        )
+    }
+
+    /**
      * Types whose progress can be set: not TV (progress is per episode) and
      * not movies, whose progress the server doesn't take.
      */
@@ -555,6 +587,8 @@ class MediaDetailsActivity : AppCompatActivity() {
             binding.tvCastHeader.visibility = if (visible) View.VISIBLE else View.GONE
             binding.rvCast.visibility = if (visible) View.VISIBLE else View.GONE
         }
+
+        viewModel.ratings.observe(this) { ratings -> bindRatings(ratings) }
 
         viewModel.providers.observe(this) { providers ->
             providersLink = providers?.link

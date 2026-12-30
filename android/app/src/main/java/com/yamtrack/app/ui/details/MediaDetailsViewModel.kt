@@ -39,6 +39,10 @@ class MediaDetailsViewModel @Inject constructor(
     private val _cast = MutableLiveData<List<CastMember>>(emptyList())
     val cast: LiveData<List<CastMember>> = _cast
 
+    /** Ratings on other sites; null until loaded, or when there are none to show. */
+    private val _ratings = MutableLiveData<MediaRatings?>(null)
+    val ratings: LiveData<MediaRatings?> = _ratings
+
     /** Null until loaded, or when the item has no providers in this region. */
     private val _providers = MutableLiveData<WatchProviders?>(null)
     val providers: LiveData<WatchProviders?> = _providers
@@ -74,6 +78,7 @@ class MediaDetailsViewModel @Inject constructor(
         loadRecommendations()
         if (mediaType in CAST_TYPES) loadCast()
         if (mediaType == MediaType.MOVIE || mediaType == MediaType.TV) loadProviders()
+        if (RatingFormat.supported(mediaType, source)) loadRatings()
     }
 
     private var extrasLoadedFor: String? = null
@@ -84,6 +89,15 @@ class MediaDetailsViewModel @Inject constructor(
                 is Result.Success -> r.data.sortedBy { it.order ?: Int.MAX_VALUE }
                 else -> emptyList()
             }
+        }
+    }
+
+    private fun loadRatings() {
+        viewModelScope.launch {
+            // Hidden when the server has no MDBList key, no ratings, or no endpoint.
+            _ratings.value = (repository.getRatings(currentMediaType, currentSource, currentMediaId) as? Result.Success)
+                ?.data
+                ?.takeIf { it.enabled && it.ratings.orEmpty().any { r -> RatingFormat.value(r) != null } }
         }
     }
 

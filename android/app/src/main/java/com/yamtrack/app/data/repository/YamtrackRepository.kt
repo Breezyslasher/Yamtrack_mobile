@@ -572,6 +572,17 @@ class YamtrackRepository @Inject constructor(
      * Tries the user's server-side region preference first; if none is set
      * (server replies 400), falls back to the device's country.
      */
+    /**
+     * The title's ratings on other sites, from MDBList through the server.
+     * Only TMDB movies and series and MAL anime have them; older servers
+     * answer 404.
+     */
+    suspend fun getRatings(
+        mediaType: MediaType,
+        source: String,
+        mediaId: String
+    ): Result<MediaRatings> = apiCall { api.getRatings(mediaType.value, source, mediaId) }
+
     suspend fun getProviders(
         mediaType: MediaType,
         source: String,

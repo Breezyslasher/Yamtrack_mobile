@@ -783,3 +783,26 @@ data class MediaImages(
     @Json(name = "screenshots") val screenshots: List<MediaImage>? = null,
     @Json(name = "logos") val logos: List<MediaImage>? = null
 )
+
+/**
+ * GET /api/v1/media/{type}/{source}/{id}/ratings/: the title's ratings on
+ * other sites (Rotten Tomatoes, IMDb, Metacritic, Letterboxd…) from MDBList.
+ * [enabled] is false when the server has no MDBList key; show [attribution],
+ * linked to [attributionUrl], with the ratings.
+ */
+data class MediaRatings(
+    @Json(name = "enabled") val enabled: Boolean = false,
+    @Json(name = "ratings") val ratings: List<MediaRating>? = null,
+    @Json(name = "attribution") val attribution: String? = null,
+    @Json(name = "attribution_url") val attributionUrl: String? = null
+)
+
+/** One site's rating: [value] on the site's own scale, [score] out of 100. */
+data class MediaRating(
+    @Json(name = "source") val source: String? = null,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "value") val value: Double? = null,
+    @Json(name = "score") val score: Double? = null,
+    @Json(name = "votes") val votes: Long? = null,
+    @Json(name = "url") val url: String? = null
+)
