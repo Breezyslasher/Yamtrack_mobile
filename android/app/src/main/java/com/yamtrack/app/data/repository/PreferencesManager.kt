@@ -77,6 +77,22 @@ class PreferencesManager @Inject constructor(
         serverTraits.edit().putBoolean("null_totals:$serverUrl", true).apply()
     }
 
+    /** Display choices read while drawing a screen, so kept synchronous. */
+    private val displayPrefs by lazy {
+        context.getSharedPreferences("yamtrack_display", Context.MODE_PRIVATE)
+    }
+
+    /**
+     * Rating sites (MDBList keys, e.g. "imdb") the user turned off. Stored as
+     * hidden rather than shown, so sites added later appear until turned off.
+     */
+    fun hiddenRatingSources(): Set<String> =
+        displayPrefs.getStringSet("hidden_rating_sources", null)?.toSet() ?: emptySet()
+
+    fun setHiddenRatingSources(sources: Set<String>) {
+        displayPrefs.edit().putStringSet("hidden_rating_sources", sources.toSet()).apply()
+    }
+
     private val _apiToken = MutableStateFlow<String?>(null)
     val apiToken: Flow<String?> = _apiToken.asStateFlow()
 

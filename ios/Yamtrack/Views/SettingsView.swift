@@ -19,6 +19,13 @@ struct SettingsView: View {
                 NavigationLink { StatisticsView() } label: { Label("Statistics", systemImage: "chart.bar") }
             }
             Section {
+                NavigationLink { RatingSourcesView() } label: {
+                    Label("Ratings to show", systemImage: "star.leadinghalf.filled")
+                }
+            } footer: {
+                Text("Ratings from other sites, on movies, shows and anime, when your server has MDBList.")
+            }
+            Section {
                 Toggle("Hide unwatched episode details", isOn: $hideUnwatchedEpisodeInfo)
             } footer: {
                 Text("Hides the name, image and description of episodes you haven't watched yet.")
@@ -75,5 +82,34 @@ struct StatisticsView: View {
                 self.error = error.localizedDescription
             }
         }
+    }
+}
+
+/// Turn each site's ratings on or off on title pages.
+struct RatingSourcesView: View {
+    @AppStorage(hiddenRatingSourcesKey) private var hiddenStored = ""
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(ratingSources) { source in
+                    Toggle(source.name, isOn: binding(for: source.key))
+                }
+            } footer: {
+                Text("Sites MDBList adds later are shown until you turn them off.")
+            }
+        }
+        .navigationTitle("Ratings to show")
+    }
+
+    private func binding(for key: String) -> Binding<Bool> {
+        Binding(
+            get: { !hiddenRatingSources(hiddenStored).contains(key) },
+            set: { shown in
+                var hidden = hiddenRatingSources(hiddenStored)
+                if shown { hidden.remove(key) } else { hidden.insert(key) }
+                hiddenStored = hidden.sorted().joined(separator: ",")
+            }
+        )
     }
 }

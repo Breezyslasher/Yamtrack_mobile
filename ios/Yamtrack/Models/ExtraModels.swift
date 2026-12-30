@@ -197,6 +197,35 @@ struct MediaRatings: Decodable {
     }
 }
 
+/// A site MDBList rates on: `key` as the server sends it, `name` to show.
+struct RatingSource: Identifiable {
+    let key: String
+    let name: String
+    var id: String { key }
+}
+
+/// The sites MDBList rates on, in settings order.
+let ratingSources: [RatingSource] = [
+    RatingSource(key: "imdb", name: "IMDb"),
+    RatingSource(key: "tomatoes", name: "Rotten Tomatoes"),
+    RatingSource(key: "popcorn", name: "Rotten Tomatoes Audience"),
+    RatingSource(key: "metacritic", name: "Metacritic"),
+    RatingSource(key: "metacriticuser", name: "Metacritic User"),
+    RatingSource(key: "letterboxd", name: "Letterboxd"),
+    RatingSource(key: "trakt", name: "Trakt"),
+    RatingSource(key: "tmdb", name: "TMDB"),
+    RatingSource(key: "rogerebert", name: "Roger Ebert"),
+    RatingSource(key: "myanimelist", name: "MyAnimeList"),
+]
+
+/// Key for the rating sites the user turned off, comma-separated. Stored as
+/// hidden rather than shown, so sites added later appear until turned off.
+let hiddenRatingSourcesKey = "hiddenRatingSources"
+
+func hiddenRatingSources(_ stored: String) -> Set<String> {
+    Set(stored.split(separator: ",").map(String.init))
+}
+
 /// One site's rating: `value` on the site's own scale, `score` out of 100.
 struct MediaRating: Decodable, Hashable {
     let source: String?

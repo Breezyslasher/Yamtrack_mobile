@@ -23,6 +23,9 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class SettingsFragment : Fragment() {
 
+    @javax.inject.Inject lateinit var preferencesManager: com.yamtrack.app.data.repository.PreferencesManager
+
+
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
 
@@ -62,6 +65,10 @@ class SettingsFragment : Fragment() {
         binding.switchHideUnwatched.setOnCheckedChangeListener { _, isChecked ->
             viewModel.setHideUnwatchedEpisodeInfo(isChecked)
         }
+
+        // Which sites' ratings a title's page shows
+        updateRatingsSummary()
+        binding.layoutRatings.setOnClickListener { showRatingsDialog() }
 
         // Stats
         binding.layoutStats.setOnClickListener { showStatsDialog() }
@@ -181,6 +188,38 @@ class SettingsFragment : Fragment() {
         dialog.setOnDismissListener { viewModel.stats.removeObserver(observer) }
 
         viewModel.loadStats()
+    }
+
+    /** "All sites", "None", or the names of the sites shown. */
+    private fun updateRatingsSummary() {
+        val hidden = preferencesManager.hiddenRatingSources()
+        val shown = com.yamtrack.app.ui.details.RatingFormat.knownSources.filter { it.first !in hidden }
+        binding.tvRatingsSummary.text = when {
+            hidden.isEmpty() -> getString(R.string.ratings_all_sites)
+            shown.isEmpty() -> getString(R.string.ratings_none)
+            else -> shown.joinToString(", ") { it.second }
+        }
+    }
+
+    /** Tick the sites whose ratings a title's page shows. */
+    private fun showRatingsDialog() {
+        val sources = com.yamtrack.app.ui.details.RatingFormat.knownSources
+        val hidden = preferencesManager.hiddenRatingSources()
+        val checked = BooleanArray(sources.size) { sources[it].first !in hidden }
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.ratings_to_show)
+            .setMultiChoiceItems(sources.map { it.second }.toTypedArray(), checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton(R.string.save) { _, _ ->
+                // Keep any site hidden earlier that this app version doesn't list.
+                val unlisted = hidden - sources.map { it.first }.toSet()
+                val newlyHidden = sources.filterIndexed { i, _ -> !checked[i] }.map { it.first }
+                preferencesManager.setHiddenRatingSources(unlisted + newlyHidden)
+                updateRatingsSummary()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun showLogoutConfirmation() {

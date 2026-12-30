@@ -8,6 +8,20 @@ import java.util.Locale
 /** How each site's rating reads: "8.7/10", "83%", "4.2/5", "73". */
 object RatingFormat {
 
+    /** The sites MDBList rates on, keyed as the server sends them, in settings order. */
+    val knownSources: List<Pair<String, String>> = listOf(
+        "imdb" to "IMDb",
+        "tomatoes" to "Rotten Tomatoes",
+        "popcorn" to "Rotten Tomatoes Audience",
+        "metacritic" to "Metacritic",
+        "metacriticuser" to "Metacritic User",
+        "letterboxd" to "Letterboxd",
+        "trakt" to "Trakt",
+        "tmdb" to "TMDB",
+        "rogerebert" to "Roger Ebert",
+        "myanimelist" to "MyAnimeList",
+    )
+
     /** Whether the server has ratings for this kind of title. */
     fun supported(type: MediaType, source: String): Boolean = when (type) {
         MediaType.MOVIE, MediaType.TV -> source == Sources.TMDB

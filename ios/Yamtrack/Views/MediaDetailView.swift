@@ -19,6 +19,7 @@ struct MediaDetailView: View {
     @State private var cast: [CastMember] = []
     @State private var providers: WatchProviders?
     @State private var ratings: MediaRatings?
+    @AppStorage(hiddenRatingSourcesKey) private var hiddenRatingsStored = ""
     @State private var recommendations: [SearchResult] = []
     @State private var extrasLoaded = false
     @State private var artworkTarget: ArtworkTarget?
@@ -103,7 +104,7 @@ struct MediaDetailView: View {
         VStack(alignment: .leading, spacing: 6) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(ratings.ratings, id: \.self) { rating in
+                    ForEach(shownRatings(ratings), id: \.self) { rating in
                         if let value = rating.display {
                             ratingTile(rating, value: value)
                         }
@@ -117,6 +118,12 @@ struct MediaDetailView: View {
                 Text(credit).font(.caption2).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// The ratings of the sites picked in Settings that have a value.
+    private func shownRatings(_ ratings: MediaRatings) -> [MediaRating] {
+        let hidden = hiddenRatingSources(hiddenRatingsStored)
+        return ratings.ratings.filter { $0.display != nil && !hidden.contains($0.source ?? "") }
     }
 
     @ViewBuilder
@@ -237,7 +244,7 @@ struct MediaDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header(d)
-                if let ratings { ratingsSection(ratings) }
+                if let ratings, !shownRatings(ratings).isEmpty { ratingsSection(ratings) }
                 if let synopsis = d.synopsis, !synopsis.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Overview").font(.headline)

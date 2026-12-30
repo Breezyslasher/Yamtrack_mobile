@@ -13,7 +13,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class MediaDetailsViewModel @Inject constructor(
-    private val repository: YamtrackRepository
+    private val repository: YamtrackRepository,
+    private val preferencesManager: com.yamtrack.app.data.repository.PreferencesManager
 ) : ViewModel() {
 
     private val _details = MutableLiveData<Result<MediaDetails>>()
@@ -94,9 +95,12 @@ class MediaDetailsViewModel @Inject constructor(
 
     private fun loadRatings() {
         viewModelScope.launch {
-            // Hidden when the server has no MDBList key, no ratings, or no endpoint.
+            // Only the sites picked in Settings; hidden when the server has no
+            // MDBList key, none of those sites rates it, or there's no endpoint.
+            val hidden = preferencesManager.hiddenRatingSources()
             _ratings.value = (repository.getRatings(currentMediaType, currentSource, currentMediaId) as? Result.Success)
                 ?.data
+                ?.let { it.copy(ratings = it.ratings.orEmpty().filter { r -> r.source !in hidden }) }
                 ?.takeIf { it.enabled && it.ratings.orEmpty().any { r -> RatingFormat.value(r) != null } }
         }
     }
