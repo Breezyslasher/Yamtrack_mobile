@@ -380,19 +380,17 @@ class MediaDetailsActivity : AppCompatActivity() {
     }
 
     /**
-     * A tile per site ("8.7/10 · IMDb"), opening the title on that site, and
-     * MDBList's credit, which it asks clients to show with the ratings. With
-     * one site picked, its rating is in the header and only the credit shows.
+     * A tile per site ("8.7/10 · IMDb"), opening the title on that site. With
+     * one site picked, its rating is in the header instead. MDBList, where
+     * the ratings come from, is credited in Settings.
      */
     private fun bindRatings(ratings: com.yamtrack.app.data.model.MediaRatings?) {
         bindSourceScore((viewModel.details.value as? Result.Success)?.data)
-        val single = singleSiteRating() != null
-        val shown = if (single) emptyList()
+        val shown = if (singleSiteRating() != null) emptyList()
         else ratings?.ratings.orEmpty().mapNotNull { r -> RatingFormat.value(r)?.let { r to it } }
-        binding.llRatings.visibility = if (shown.isEmpty() && !single) View.GONE else View.VISIBLE
-        binding.hsvRatings.visibility = if (single) View.GONE else View.VISIBLE
+        binding.llRatings.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
         binding.llRatingItems.removeAllViews()
-        if (shown.isEmpty() && !single) return
+        if (shown.isEmpty()) return
         val inflater = layoutInflater
         shown.forEach { (rating, value) ->
             val tile = com.yamtrack.app.databinding.ItemRatingBinding.inflate(inflater, binding.llRatingItems, false)
@@ -409,11 +407,6 @@ class MediaDetailsActivity : AppCompatActivity() {
             }
             binding.llRatingItems.addView(tile.root)
         }
-        binding.tvRatingsAttribution.text = ratings?.attribution ?: getString(R.string.ratings_attribution)
-        val attributionUrl = ratings?.attributionUrl
-        binding.tvRatingsAttribution.setOnClickListener(
-            attributionUrl?.let { link -> View.OnClickListener { ProviderLauncher.openInBrowser(this, link) } }
-        )
     }
 
     /**

@@ -307,6 +307,19 @@
                         app:tint="@color/text_secondary" />
                 </LinearLayout>
 
+                <!-- Credit for the ratings, linked to MDBList -->
+                <TextView
+                    android:id="@+id/tvRatingsCredit"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:padding="4dp"
+                    android:text="@string/ratings_attribution"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"

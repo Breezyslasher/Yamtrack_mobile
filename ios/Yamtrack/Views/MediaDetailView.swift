@@ -98,27 +98,16 @@ struct MediaDetailView: View {
 
     // MARK: - Ratings
 
-    /// A tile per site, opening the title there, and MDBList's credit, which
-    /// it asks clients to show with the ratings.
+    /// A tile per site, opening the title there. MDBList, where the ratings
+    /// come from, is credited in Settings.
     private func ratingsSection(_ ratings: MediaRatings) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // With one site picked its rating is in the header; only the credit shows here.
-            if singleSiteRating() == nil {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(shownRatings(ratings), id: \.self) { rating in
-                            if let value = rating.display {
-                                ratingTile(rating, value: value)
-                            }
-                        }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(shownRatings(ratings), id: \.self) { rating in
+                    if let value = rating.display {
+                        ratingTile(rating, value: value)
                     }
                 }
-            }
-            let credit = ratings.attribution ?? "Data via MDBList"
-            if let link = ratings.attributionUrl.flatMap(URL.init(string:)) {
-                Link(credit, destination: link).font(.caption2).foregroundStyle(.secondary)
-            } else {
-                Text(credit).font(.caption2).foregroundStyle(.secondary)
             }
         }
     }
@@ -263,7 +252,10 @@ struct MediaDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header(d)
-                if let ratings, !shownRatings(ratings).isEmpty { ratingsSection(ratings) }
+                // With one site picked, its rating is in the header instead.
+                if let ratings, singleSiteRating() == nil, !shownRatings(ratings).isEmpty {
+                    ratingsSection(ratings)
+                }
                 if let synopsis = d.synopsis, !synopsis.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Overview").font(.headline)

@@ -23,7 +23,10 @@ struct SettingsView: View {
                     Label("Ratings to show", systemImage: "star.leadinghalf.filled")
                 }
             } footer: {
-                Text("Ratings from other sites, on movies, shows and anime, when your server has MDBList.")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ratings from other sites, on movies, shows and anime, when your server has MDBList.")
+                    Link("Ratings data via MDBList", destination: URL(string: "https://mdblist.com")!)
+                }
             }
             Section {
                 Toggle("Hide unwatched episode details", isOn: $hideUnwatchedEpisodeInfo)

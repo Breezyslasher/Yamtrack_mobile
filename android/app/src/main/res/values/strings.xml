@@ -108,7 +108,7 @@
     <string name="watch_again">Watch again</string>
     <string name="tap_to_log_progress">Tap to log progress</string>
     <string name="rating_description">%1$s: %2$s</string>
-    <string name="ratings_attribution">Data via MDBList</string>
+    <string name="ratings_attribution">Ratings data via MDBList</string>
     <string name="ratings_to_show">Ratings to show</string>
     <string name="ratings_all_sites">All sites (when the server has MDBList)</string>
     <string name="ratings_none">None</string>

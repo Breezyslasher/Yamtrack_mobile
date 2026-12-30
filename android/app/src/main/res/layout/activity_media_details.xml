@@ -144,7 +144,7 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Ratings on other sites (MDBList), with its credit below -->
+                <!-- Ratings on other sites (MDBList; credited in Settings) -->
                 <LinearLayout
                     android:id="@+id/llRatings"
                     android:layout_width="match_parent"
@@ -165,16 +165,6 @@
                             android:layout_height="wrap_content"
                             android:orientation="horizontal" />
                     </HorizontalScrollView>
-
-                    <TextView
-                        android:id="@+id/tvRatingsAttribution"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:background="?attr/selectableItemBackground"
-                        android:padding="4dp"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <!-- Overview -->

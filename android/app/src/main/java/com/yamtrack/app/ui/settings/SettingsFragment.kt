@@ -69,6 +69,9 @@ class SettingsFragment : Fragment() {
         // Which sites' ratings a title's page shows
         updateRatingsSummary()
         binding.layoutRatings.setOnClickListener { showRatingsDialog() }
+        binding.tvRatingsCredit.setOnClickListener {
+            com.yamtrack.app.links.ProviderLauncher.openInBrowser(requireContext(), "https://mdblist.com")
+        }
 
         // Stats
         binding.layoutStats.setOnClickListener { showStatsDialog() }
