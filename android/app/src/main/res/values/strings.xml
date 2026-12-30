@@ -107,6 +107,15 @@
     <string name="updated">Updated</string>
     <string name="watch_again">Watch again</string>
     <string name="tap_to_log_progress">Tap to log progress</string>
+    <string name="rating_description">%1$s: %2$s</string>
+    <string name="ratings_attribution">Ratings data via MDBList</string>
+    <string name="ratings_to_show">Ratings to show</string>
+    <string name="ratings_all_sites">All sites (when the server has MDBList)</string>
+    <string name="ratings_none">None</string>
+    <string name="ratings_synced">%1$s · saved to your account</string>
+    <string name="price_quality_title">Where-to-watch prices</string>
+    <string name="price_quality_lowest">Lowest price</string>
+    <string name="settings_save_failed">Couldn\'t save: %1$s</string>
     <string name="update_progress_title">Update progress</string>
     <string name="progress_hint">0 – %d</string>
     <string name="progress_hint_open">0 or more</string>
@@ -145,6 +154,7 @@
     <string name="tap_to_rate">Tap to rate</string>
     <string name="source_score_format">%1$.1f / 10 · %2$s</string>
     <string name="provider_score_format">%1$.1f / 10</string>
+    <string name="site_rating_format">%1$s · %2$s</string>
     <string name="your_score_format">%1$.1f / 10 · your score</string>
 
     <!-- Actions -->

@@ -175,3 +175,139 @@ struct EpisodeDetail: Decodable {
         details = (try? c.decodeIfPresent([String: JSONValue].self, forKey: .details)) ?? [:]
     }
 }
+
+/// GET /api/v1/media/{type}/{source}/{id}/ratings/: the title's ratings on
+/// other sites (Rotten Tomatoes, IMDb, Metacritic, Letterboxd…) from MDBList.
+/// `enabled` is false when the server has no MDBList key; show `attribution`,
+/// linked to `attributionUrl`, with the ratings.
+struct MediaRatings: Decodable {
+    let enabled: Bool
+    let ratings: [MediaRating]
+    let attribution: String?
+    let attributionUrl: String?
+
+    enum CodingKeys: String, CodingKey { case enabled, ratings, attribution, attributionUrl }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? false
+        ratings = (try? c.decodeIfPresent([MediaRating].self, forKey: .ratings)) ?? []
+        attribution = try? c.decodeIfPresent(String.self, forKey: .attribution)
+        attributionUrl = try? c.decodeIfPresent(String.self, forKey: .attributionUrl)
+    }
+}
+
+/// A site MDBList rates on: `key` as the server sends it, `name` to show.
+struct RatingSource: Identifiable {
+    let key: String
+    let name: String
+    var id: String { key }
+}
+
+/// The sites MDBList rates on, in settings order.
+let ratingSources: [RatingSource] = [
+    RatingSource(key: "imdb", name: "IMDb"),
+    RatingSource(key: "tomatoes", name: "Tomatometer"),
+    RatingSource(key: "popcorn", name: "Popcornmeter"),
+    RatingSource(key: "metacritic", name: "Metacritic"),
+    RatingSource(key: "metacriticuser", name: "Metacritic User"),
+    RatingSource(key: "letterboxd", name: "Letterboxd"),
+    RatingSource(key: "trakt", name: "Trakt"),
+    RatingSource(key: "tmdb", name: "TMDB"),
+    RatingSource(key: "rogerebert", name: "Roger Ebert"),
+    RatingSource(key: "myanimelist", name: "MyAnimeList"),
+]
+
+/// Key for the rating sites the user turned off, comma-separated. Stored as
+/// hidden rather than shown, so sites added later appear until turned off.
+let hiddenRatingSourcesKey = "hiddenRatingSources"
+
+func hiddenRatingSources(_ stored: String) -> Set<String> {
+    Set(stored.split(separator: ",").map(String.init))
+}
+
+/// One site's rating: `value` on the site's own scale, `score` out of 100.
+struct MediaRating: Decodable, Hashable {
+    let source: String?
+    let name: String?
+    let value: Double?
+    let score: Double?
+    let url: String?
+
+    /// The name to show: the app's own for sites it knows (Rotten Tomatoes'
+    /// scores are the Tomatometer and the Popcornmeter), else the server's.
+    var displayName: String {
+        ratingSources.first { $0.key == source }?.name ?? name ?? source ?? ""
+    }
+
+    /// The rating as its site shows it ("8.7/10", "83%", "4.2/5", "73"),
+    /// or nil when there is none.
+    var display: String? {
+        func whole(_ v: Double) -> String { String(Int(v.rounded())) }
+        func decimal(_ v: Double) -> String {
+            let text = String(format: "%.1f", v)
+            return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+        }
+        switch source {
+        case "tomatoes", "popcorn", "trakt", "tmdb": return (value ?? score).map { "\(whole($0))%" }
+        case "metacritic": return (value ?? score).map(whole)
+        case "imdb", "metacriticuser", "myanimelist": return value.map { "\(decimal($0))/10" }
+        case "letterboxd": return value.map { "\(decimal($0))/5" }
+        case "rogerebert": return value.map { "\(decimal($0))/4" }
+        // A site the app doesn't know: its 0-100 score reads the same anywhere.
+        default: return score.map { "\(whole($0))/100" } ?? value.map(decimal)
+        }
+    }
+}
+
+/// The account preferences the app follows, from GET /api/v1/me/preferences/.
+/// Servers that predate them leave them out (nil).
+struct AccountPreferences: Decodable {
+    /// Price quality of where-to-watch offers: lowest, SD, HD or 4K.
+    let watchPriceQuality: String?
+    /// MDBList sites whose ratings to show, e.g. tomatoes, popcorn, imdb.
+    let ratingSources: [String]?
+
+    enum CodingKeys: String, CodingKey { case watchPriceQuality, ratingSources }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        watchPriceQuality = try? c.decodeIfPresent(String.self, forKey: .watchPriceQuality)
+        ratingSources = try? c.decodeIfPresent([String].self, forKey: .ratingSources)
+    }
+}
+
+/// Body of PATCH /api/v1/me/preferences/: only the fields set are sent.
+struct AccountPreferencesUpdate: Encodable {
+    var watchPriceQuality: String?
+    var ratingSources: [String]?
+}
+
+/// Which sites' ratings to show: the account's choice (`serverSources`) when
+/// the server has it, else this phone's setting (the sites turned off here).
+struct RatingChoice {
+    let serverSources: [String]?
+    let hiddenLocally: Set<String>
+
+    /// Whether the choice is the account's, shared with the web and other apps.
+    var fromServer: Bool { serverSources != nil }
+
+    func shows(_ source: String?) -> Bool {
+        if let serverSources { return serverSources.contains(source ?? "") }
+        return !hiddenLocally.contains(source ?? "")
+    }
+
+    /// The one site shown, when only one is; its rating then goes in the header.
+    var single: String? {
+        if let serverSources { return serverSources.count == 1 ? serverSources[0] : nil }
+        let shown = ratingSources.filter { shows($0.key) }
+        return shown.count == 1 ? shown[0].key : nil
+    }
+
+    /// The account's new list from the known sites ticked, keeping any site
+    /// the server has that this app version doesn't list.
+    func withKnownTicked(_ ticked: Set<String>) -> [String] {
+        let known = ratingSources.map(\.key)
+        return (serverSources ?? []).filter { !known.contains($0) } + known.filter { ticked.contains($0) }
+    }
+}

@@ -298,6 +298,22 @@ interface YamtrackApi {
     ): Response<WatchProviders>
 
     /** Where to watch one episode, with that episode's own JustWatch links. */
+    /** The account's general preferences (only the ones the app uses are read). */
+    @GET("api/v1/me/preferences/")
+    suspend fun getAccountPreferences(): Response<AccountPreferences>
+
+    /** Change the account's preferences: only the fields sent change. */
+    @PATCH("api/v1/me/preferences/")
+    suspend fun updateAccountPreferences(@Body update: AccountPreferencesUpdate): Response<AccountPreferences>
+
+    /** Ratings on other sites from MDBList (TMDB movies and series, MAL anime). */
+    @GET("api/v1/media/{media_type}/{source}/{media_id}/ratings/")
+    suspend fun getRatings(
+        @Path("media_type") mediaType: String,
+        @Path("source") source: String,
+        @Path("media_id") mediaId: String
+    ): Response<MediaRatings>
+
     @GET("api/v1/media/tv/{source}/{media_id}/{season}/{episode}/providers/")
     suspend fun getEpisodeProviders(
         @Path("source") source: String,

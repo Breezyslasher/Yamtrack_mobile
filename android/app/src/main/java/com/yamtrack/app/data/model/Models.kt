@@ -783,3 +783,43 @@ data class MediaImages(
     @Json(name = "screenshots") val screenshots: List<MediaImage>? = null,
     @Json(name = "logos") val logos: List<MediaImage>? = null
 )
+
+/**
+ * GET /api/v1/media/{type}/{source}/{id}/ratings/: the title's ratings on
+ * other sites (Rotten Tomatoes, IMDb, Metacritic, Letterboxd…) from MDBList.
+ * [enabled] is false when the server has no MDBList key; show [attribution],
+ * linked to [attributionUrl], with the ratings.
+ */
+data class MediaRatings(
+    @Json(name = "enabled") val enabled: Boolean = false,
+    @Json(name = "ratings") val ratings: List<MediaRating>? = null,
+    @Json(name = "attribution") val attribution: String? = null,
+    @Json(name = "attribution_url") val attributionUrl: String? = null
+)
+
+/** One site's rating: [value] on the site's own scale, [score] out of 100. */
+data class MediaRating(
+    @Json(name = "source") val source: String? = null,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "value") val value: Double? = null,
+    @Json(name = "score") val score: Double? = null,
+    @Json(name = "votes") val votes: Long? = null,
+    @Json(name = "url") val url: String? = null
+)
+
+/**
+ * The account preferences the app follows, from GET /api/v1/me/preferences/.
+ * Servers that predate them leave them out (null).
+ */
+data class AccountPreferences(
+    /** Price quality of where-to-watch offers: lowest, SD, HD or 4K. */
+    @Json(name = "watch_price_quality") val watchPriceQuality: String? = null,
+    /** MDBList sites whose ratings to show, e.g. tomatoes, popcorn, imdb. */
+    @Json(name = "rating_sources") val ratingSources: List<String>? = null
+)
+
+/** Body of PATCH /api/v1/me/preferences/: only the fields set are sent. */
+data class AccountPreferencesUpdate(
+    @Json(name = "watch_price_quality") val watchPriceQuality: String? = null,
+    @Json(name = "rating_sources") val ratingSources: List<String>? = null
+)

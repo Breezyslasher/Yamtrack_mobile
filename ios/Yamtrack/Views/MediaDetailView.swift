@@ -18,6 +18,8 @@ struct MediaDetailView: View {
     @State private var progressTotal: Int?
     @State private var cast: [CastMember] = []
     @State private var providers: WatchProviders?
+    @State private var ratings: MediaRatings?
+    @AppStorage(hiddenRatingSourcesKey) private var hiddenRatingsStored = ""
     @State private var recommendations: [SearchResult] = []
     @State private var extrasLoaded = false
     @State private var artworkTarget: ArtworkTarget?
@@ -91,6 +93,66 @@ struct MediaDetailView: View {
             Button(againLabel) { Task { await watchAgain() } }
         } message: {
             Text("It's recorded as completed, finished now. The earlier one stays in your history.")
+        }
+    }
+
+    // MARK: - Ratings
+
+    /// A tile per site, opening the title there. MDBList, where the ratings
+    /// come from, is credited in Settings.
+    private func ratingsSection(_ ratings: MediaRatings) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(shownRatings(ratings), id: \.self) { rating in
+                    if let value = rating.display {
+                        ratingTile(rating, value: value)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The one rating site picked in Settings, or nil when several (or none) are.
+    private var singleRatingSource: String? { ratingChoice.single }
+
+    /// Which sites' ratings to show: the account's choice, else this phone's.
+    private var ratingChoice: RatingChoice {
+        RatingChoice(serverSources: appState.accountPreferences?.ratingSources,
+                     hiddenLocally: hiddenRatingSources(hiddenRatingsStored))
+    }
+
+    /// The rating of the one site picked, when only one is and it rates this
+    /// title: it goes in the header in place of the provider's score.
+    private func singleSiteRating() -> (MediaRating, String)? {
+        guard let key = singleRatingSource,
+              let rating = ratings?.ratings.first(where: { $0.source == key }),
+              let value = rating.display else { return nil }
+        return (rating, value)
+    }
+
+    /// The ratings of the sites picked in Settings that have a value.
+    private func shownRatings(_ ratings: MediaRatings) -> [MediaRating] {
+        let choice = ratingChoice
+        return ratings.ratings.filter { $0.display != nil && choice.shows($0.source) }
+    }
+
+    @ViewBuilder
+    private func ratingTile(_ rating: MediaRating, value: String) -> some View {
+        let name = rating.displayName
+        let tile = VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.headline)
+            Text(name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(minWidth: 72, alignment: .leading)
+        .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(name): \(value)")
+        if let link = rating.url.flatMap(URL.init(string:)) {
+            Link(destination: link) { tile }.buttonStyle(.plain)
+        } else {
+            tile
         }
     }
 
@@ -192,6 +254,10 @@ struct MediaDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header(d)
+                // With one site picked, its rating is in the header instead.
+                if let ratings, singleSiteRating() == nil, !shownRatings(ratings).isEmpty {
+                    ratingsSection(ratings)
+                }
                 if let synopsis = d.synopsis, !synopsis.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Overview").font(.headline)
@@ -322,7 +388,17 @@ struct MediaDetailView: View {
                 if !line.isEmpty {
                     Text(line).font(.subheadline).foregroundStyle(.secondary)
                 }
-                if let score = d.score, score > 0 {
+                if let single = singleSiteRating() {
+                    // The one site picked in Settings takes the provider score's place.
+                    let rating = single.0
+                    let label = Label("\(single.1) · \(rating.displayName)", systemImage: "star.fill")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    if let link = rating.url.flatMap(URL.init(string:)) {
+                        Link(destination: link) { label }.buttonStyle(.plain)
+                    } else {
+                        label
+                    }
+                } else if let score = d.score, score > 0 {
                     let source = sourceLabel(d.source).map { " · \($0)" } ?? ""
                     Label("\(MediaMeta.score(score)) / 10\(source)", systemImage: "star.fill")
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -433,9 +509,11 @@ struct MediaDetailView: View {
         async let rec = fetchRecommendations(client)
         async let castList = fetchCast(client)
         async let whereToWatch = fetchProviders(client)
+        async let siteRatings = fetchRatings(client)
         recommendations = await rec
         cast = await castList
         providers = await whereToWatch
+        ratings = await siteRatings
     }
 
     private func fetchRecommendations(_ client: APIClient) async -> [SearchResult] {
@@ -446,6 +524,17 @@ struct MediaDetailView: View {
     private func fetchCast(_ client: APIClient) async -> [CastMember] {
         guard [MediaType.movie, .tv, .anime].contains(ref.type) else { return [] }
         return (try? await client.cast(type: ref.type, source: ref.source, mediaId: ref.mediaId)) ?? []
+    }
+
+    /// Hidden when the server has no MDBList key, no ratings, or no endpoint.
+    private func fetchRatings(_ client: APIClient) async -> MediaRatings? {
+        let supported = (ref.type == .movie || ref.type == .tv) ? ref.source == "tmdb"
+            : ref.type == .anime && ref.source == "mal"
+        guard supported else { return nil }
+        await appState.loadAccountPreferences()
+        guard let result = try? await client.ratings(type: ref.type, source: ref.source, mediaId: ref.mediaId),
+              result.enabled, result.ratings.contains(where: { $0.display != nil }) else { return nil }
+        return result
     }
 
     private func fetchProviders(_ client: APIClient) async -> WatchProviders? {

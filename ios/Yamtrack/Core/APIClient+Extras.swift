@@ -20,6 +20,21 @@ extension APIClient {
     }
 
     /// Uses the server's region preference; without one (400), the device's.
+    /// The account's general preferences (only the ones the app uses are read).
+    func accountPreferences() async throws -> AccountPreferences {
+        try await get("api/v1/me/preferences/")
+    }
+
+    /// Changes the account's preferences; only the fields set change.
+    func updateAccountPreferences(_ update: AccountPreferencesUpdate) async throws -> AccountPreferences {
+        try await request("PATCH", "api/v1/me/preferences/", body: update)
+    }
+
+    /// Ratings on other sites from MDBList (TMDB movies and series, MAL anime).
+    func ratings(type: MediaType, source: String, mediaId: String) async throws -> MediaRatings {
+        try await get(mediaPath(type, source, mediaId) + "ratings/")
+    }
+
     func providers(type: MediaType, source: String, mediaId: String) async throws -> WatchProviders {
         let path = mediaPath(type, source, mediaId) + "providers/"
         do {

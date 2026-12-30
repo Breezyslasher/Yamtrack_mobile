@@ -10,6 +10,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.yamtrack.app.BuildConfig
 import com.yamtrack.app.R
 import com.yamtrack.app.data.model.Result
@@ -22,6 +24,13 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class SettingsFragment : Fragment() {
+
+    @javax.inject.Inject lateinit var preferencesManager: com.yamtrack.app.data.repository.PreferencesManager
+    @javax.inject.Inject lateinit var repository: com.yamtrack.app.data.repository.YamtrackRepository
+
+    /** The account's preferences, once read; null on servers without them. */
+    private var accountPreferences: com.yamtrack.app.data.model.AccountPreferences? = null
+
 
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
@@ -61,6 +70,21 @@ class SettingsFragment : Fragment() {
 
         binding.switchHideUnwatched.setOnCheckedChangeListener { _, isChecked ->
             viewModel.setHideUnwatchedEpisodeInfo(isChecked)
+        }
+
+        // Which sites' ratings a title's page shows, and where-to-watch prices:
+        // the account's on servers that have them, so they match the web.
+        updateRatingsSummary()
+        binding.layoutRatings.setOnClickListener { showRatingsDialog() }
+        binding.layoutPriceQuality.setOnClickListener { showPriceQualityDialog() }
+        viewLifecycleOwner.lifecycleScope.launch {
+            accountPreferences = repository.getAccountPreferences(refresh = true)
+            if (_binding == null) return@launch
+            updateRatingsSummary()
+            updatePriceQualityRow()
+        }
+        binding.tvRatingsCredit.setOnClickListener {
+            com.yamtrack.app.links.ProviderLauncher.openInBrowser(requireContext(), "https://mdblist.com")
         }
 
         // Stats
@@ -181,6 +205,109 @@ class SettingsFragment : Fragment() {
         dialog.setOnDismissListener { viewModel.stats.removeObserver(observer) }
 
         viewModel.loadStats()
+    }
+
+    private fun ratingChoice() = com.yamtrack.app.ui.details.RatingChoice(
+        accountPreferences?.ratingSources,
+        preferencesManager.hiddenRatingSources(),
+    )
+
+    /** "All sites", "None", or the names of the sites shown. */
+    private fun updateRatingsSummary() {
+        val choice = ratingChoice()
+        val shown = choice.shownKnown()
+        val summary = when {
+            !choice.fromServer && preferencesManager.hiddenRatingSources().isEmpty() ->
+                getString(R.string.ratings_all_sites)
+            shown.isEmpty() -> getString(R.string.ratings_none)
+            else -> shown.joinToString(", ") { it.second }
+        }
+        binding.tvRatingsSummary.text =
+            if (choice.fromServer) getString(R.string.ratings_synced, summary) else summary
+    }
+
+    /**
+     * Tick the sites whose ratings a title's page shows. Saved to the account
+     * on servers that have the preference, else on this phone.
+     */
+    private fun showRatingsDialog() {
+        val sources = com.yamtrack.app.ui.details.RatingFormat.knownSources
+        val choice = ratingChoice()
+        val checked = BooleanArray(sources.size) { choice.shows(sources[it].first) }
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.ratings_to_show)
+            .setMultiChoiceItems(sources.map { it.second }.toTypedArray(), checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton(R.string.save) { _, _ ->
+                val ticked = sources.filterIndexed { i, _ -> checked[i] }.map { it.first }.toSet()
+                if (choice.fromServer) {
+                    saveAccountPreferences(
+                        com.yamtrack.app.data.model.AccountPreferencesUpdate(
+                            ratingSources = choice.withKnownTicked(ticked)
+                        )
+                    )
+                } else {
+                    // Keep any site hidden earlier that this app version doesn't list.
+                    val hidden = preferencesManager.hiddenRatingSources()
+                    val unlisted = hidden - sources.map { it.first }.toSet()
+                    val newlyHidden = sources.map { it.first }.filter { it !in ticked }
+                    preferencesManager.setHiddenRatingSources(unlisted + newlyHidden)
+                    updateRatingsSummary()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** The account's price qualities, as the server names them, and their labels. */
+    private fun priceQualities() = listOf(
+        "lowest" to getString(R.string.price_quality_lowest),
+        "SD" to "SD",
+        "HD" to "HD",
+        "4K" to "4K",
+    )
+
+    /** Shown only on servers whose preferences have the price quality. */
+    private fun updatePriceQualityRow() {
+        val quality = accountPreferences?.watchPriceQuality
+        val visibility = if (quality != null) View.VISIBLE else View.GONE
+        binding.layoutPriceQuality.visibility = visibility
+        binding.dividerPriceQuality.visibility = visibility
+        binding.tvPriceQualitySummary.text = priceQualities().firstOrNull { it.first == quality }?.second ?: quality
+    }
+
+    private fun showPriceQualityDialog() {
+        val qualities = priceQualities()
+        val current = qualities.indexOfFirst { it.first == accountPreferences?.watchPriceQuality }
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.price_quality_title)
+            .setSingleChoiceItems(qualities.map { it.second }.toTypedArray(), current) { dialog, which ->
+                dialog.dismiss()
+                saveAccountPreferences(
+                    com.yamtrack.app.data.model.AccountPreferencesUpdate(watchPriceQuality = qualities[which].first)
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Saves to the account, then shows what the server kept, or why it failed. */
+    private fun saveAccountPreferences(update: com.yamtrack.app.data.model.AccountPreferencesUpdate) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            when (val result = repository.updateAccountPreferences(update)) {
+                is Result.Success -> accountPreferences = result.data
+                is Result.Error -> Toast.makeText(
+                    requireContext(),
+                    getString(R.string.settings_save_failed, result.message),
+                    Toast.LENGTH_LONG,
+                ).show()
+                else -> {}
+            }
+            if (_binding == null) return@launch
+            updateRatingsSummary()
+            updatePriceQualityRow()
+        }
     }
 
     private fun showLogoutConfirmation() {

@@ -340,6 +340,76 @@ class MediaDetailsActivity : AppCompatActivity() {
     }
 
     /**
+     * The rating of the one site picked in Settings, when only one is and it
+     * rates this title: it takes the header's score line. Null otherwise.
+     */
+    private fun singleSiteRating(): Pair<com.yamtrack.app.data.model.MediaRating, String>? {
+        val key = viewModel.singleRatingSource() ?: return null
+        val rating = viewModel.ratings.value?.ratings?.firstOrNull { it.source == key } ?: return null
+        return RatingFormat.value(rating)?.let { rating to it }
+    }
+
+    /**
+     * The header's score line: the one site picked in Settings ("83% ·
+     * Rotten Tomatoes", opening it there) when it rates this title, else the
+     * provider's score ("7.3 / 10 · TMDB").
+     */
+    private fun bindSourceScore(item: MediaDetails?) {
+        val tv = binding.tvSourceScore
+        singleSiteRating()?.let { (rating, value) ->
+            val name = RatingFormat.name(rating)
+            tv.text = getString(R.string.site_rating_format, value, name)
+            tv.visibility = View.VISIBLE
+            val url = rating.url
+            if (url.isNullOrBlank()) tv.setOnClickListener(null)
+            else tv.setOnClickListener { ProviderLauncher.openInBrowser(this, url) }
+            return
+        }
+        tv.setOnClickListener(null)
+        tv.isClickable = false
+        val sourceScore = item?.score
+        if (sourceScore != null && sourceScore > 0) {
+            // Name the provider the score comes from ("7.3 / 10 · TMDB").
+            tv.text = Sources.label(item?.source)
+                ?.let { getString(R.string.source_score_format, sourceScore, it) }
+                ?: getString(R.string.provider_score_format, sourceScore)
+            tv.visibility = View.VISIBLE
+        } else {
+            tv.visibility = View.GONE
+        }
+    }
+
+    /**
+     * A tile per site ("8.7/10 · IMDb"), opening the title on that site. With
+     * one site picked, its rating is in the header instead. MDBList, where
+     * the ratings come from, is credited in Settings.
+     */
+    private fun bindRatings(ratings: com.yamtrack.app.data.model.MediaRatings?) {
+        bindSourceScore((viewModel.details.value as? Result.Success)?.data)
+        val shown = if (singleSiteRating() != null) emptyList()
+        else ratings?.ratings.orEmpty().mapNotNull { r -> RatingFormat.value(r)?.let { r to it } }
+        binding.llRatings.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
+        binding.llRatingItems.removeAllViews()
+        if (shown.isEmpty()) return
+        val inflater = layoutInflater
+        shown.forEach { (rating, value) ->
+            val tile = com.yamtrack.app.databinding.ItemRatingBinding.inflate(inflater, binding.llRatingItems, false)
+            val name = RatingFormat.name(rating)
+            tile.tvRatingValue.text = value
+            tile.tvRatingName.text = name
+            tile.root.contentDescription = getString(R.string.rating_description, name, value)
+            val url = rating.url
+            if (url.isNullOrBlank()) {
+                tile.root.isClickable = false
+                tile.root.foreground = null
+            } else {
+                tile.root.setOnClickListener { ProviderLauncher.openInBrowser(this, url) }
+            }
+            binding.llRatingItems.addView(tile.root)
+        }
+    }
+
+    /**
      * Types whose progress can be set: not TV (progress is per episode) and
      * not movies, whose progress the server doesn't take.
      */
@@ -556,6 +626,8 @@ class MediaDetailsActivity : AppCompatActivity() {
             binding.rvCast.visibility = if (visible) View.VISIBLE else View.GONE
         }
 
+        viewModel.ratings.observe(this) { ratings -> bindRatings(ratings) }
+
         viewModel.providers.observe(this) { providers ->
             providersLink = providers?.link
             val free = providers?.noCharge.orEmpty()
@@ -634,17 +706,7 @@ class MediaDetailsActivity : AppCompatActivity() {
                 chip.isChecked = chipStatus == currentStatus
             }
 
-            // Source/public score from the upstream provider — read-only.
-            val sourceScore = item.score
-            if (sourceScore != null && sourceScore > 0) {
-                // Name the provider the score comes from ("7.3 / 10 · TMDB").
-                tvSourceScore.text = Sources.label(item.source)
-                    ?.let { getString(R.string.source_score_format, sourceScore, it) }
-                    ?: getString(R.string.provider_score_format, sourceScore)
-                tvSourceScore.visibility = View.VISIBLE
-            } else {
-                tvSourceScore.visibility = View.GONE
-            }
+            bindSourceScore(item)
 
             // User's score — always visible & clickable so they can tap to
             // rate even when nothing has been set yet.

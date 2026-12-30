@@ -13,7 +13,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class MediaDetailsViewModel @Inject constructor(
-    private val repository: YamtrackRepository
+    private val repository: YamtrackRepository,
+    private val preferencesManager: com.yamtrack.app.data.repository.PreferencesManager
 ) : ViewModel() {
 
     private val _details = MutableLiveData<Result<MediaDetails>>()
@@ -38,6 +39,10 @@ class MediaDetailsViewModel @Inject constructor(
 
     private val _cast = MutableLiveData<List<CastMember>>(emptyList())
     val cast: LiveData<List<CastMember>> = _cast
+
+    /** Ratings on other sites; null until loaded, or when there are none to show. */
+    private val _ratings = MutableLiveData<MediaRatings?>(null)
+    val ratings: LiveData<MediaRatings?> = _ratings
 
     /** Null until loaded, or when the item has no providers in this region. */
     private val _providers = MutableLiveData<WatchProviders?>(null)
@@ -74,6 +79,7 @@ class MediaDetailsViewModel @Inject constructor(
         loadRecommendations()
         if (mediaType in CAST_TYPES) loadCast()
         if (mediaType == MediaType.MOVIE || mediaType == MediaType.TV) loadProviders()
+        if (RatingFormat.supported(mediaType, source)) loadRatings()
     }
 
     private var extrasLoadedFor: String? = null
@@ -84,6 +90,29 @@ class MediaDetailsViewModel @Inject constructor(
                 is Result.Success -> r.data.sortedBy { it.order ?: Int.MAX_VALUE }
                 else -> emptyList()
             }
+        }
+    }
+
+    /** Which sites' ratings to show: the account's choice, else the phone's. */
+    private var ratingChoice = RatingChoice(null, preferencesManager.hiddenRatingSources())
+
+    /** The one rating site picked, or null when several (or none) are. */
+    fun singleRatingSource(): String? = ratingChoice.single()
+
+    private fun loadRatings() {
+        viewModelScope.launch {
+            // Only the sites picked (on the account, else on this phone); hidden
+            // when the server has no MDBList key, none of them rates it, or
+            // the server has no ratings endpoint.
+            val result = repository.getRatings(currentMediaType, currentSource, currentMediaId)
+            ratingChoice = RatingChoice(
+                repository.getAccountPreferences()?.ratingSources,
+                preferencesManager.hiddenRatingSources(),
+            )
+            _ratings.value = (result as? Result.Success)
+                ?.data
+                ?.let { it.copy(ratings = it.ratings.orEmpty().filter { r -> ratingChoice.shows(r.source) }) }
+                ?.takeIf { it.enabled && it.ratings.orEmpty().any { r -> RatingFormat.value(r) != null } }
         }
     }
 
