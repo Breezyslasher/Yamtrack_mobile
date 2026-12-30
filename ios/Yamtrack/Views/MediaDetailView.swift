@@ -102,11 +102,14 @@ struct MediaDetailView: View {
     /// it asks clients to show with the ratings.
     private func ratingsSection(_ ratings: MediaRatings) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(shownRatings(ratings), id: \.self) { rating in
-                        if let value = rating.display {
-                            ratingTile(rating, value: value)
+            // With one site picked its rating is in the header; only the credit shows here.
+            if singleSiteRating() == nil {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(shownRatings(ratings), id: \.self) { rating in
+                            if let value = rating.display {
+                                ratingTile(rating, value: value)
+                            }
                         }
                     }
                 }
@@ -118,6 +121,22 @@ struct MediaDetailView: View {
                 Text(credit).font(.caption2).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// The one rating site picked in Settings, or nil when several (or none) are.
+    private var singleRatingSource: String? {
+        let hidden = hiddenRatingSources(hiddenRatingsStored)
+        let shown = ratingSources.filter { !hidden.contains($0.key) }
+        return shown.count == 1 ? shown[0].key : nil
+    }
+
+    /// The rating of the one site picked, when only one is and it rates this
+    /// title: it goes in the header in place of the provider's score.
+    private func singleSiteRating() -> (MediaRating, String)? {
+        guard let key = singleRatingSource,
+              let rating = ratings?.ratings.first(where: { $0.source == key }),
+              let value = rating.display else { return nil }
+        return (rating, value)
     }
 
     /// The ratings of the sites picked in Settings that have a value.
@@ -375,7 +394,17 @@ struct MediaDetailView: View {
                 if !line.isEmpty {
                     Text(line).font(.subheadline).foregroundStyle(.secondary)
                 }
-                if let score = d.score, score > 0 {
+                if let single = singleSiteRating() {
+                    // The one site picked in Settings takes the provider score's place.
+                    let rating = single.0
+                    let label = Label("\(single.1) · \(rating.name ?? rating.source ?? "")", systemImage: "star.fill")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    if let link = rating.url.flatMap(URL.init(string:)) {
+                        Link(destination: link) { label }.buttonStyle(.plain)
+                    } else {
+                        label
+                    }
+                } else if let score = d.score, score > 0 {
                     let source = sourceLabel(d.source).map { " · \($0)" } ?? ""
                     Label("\(MediaMeta.score(score)) / 10\(source)", systemImage: "star.fill")
                         .font(.subheadline).foregroundStyle(.secondary)

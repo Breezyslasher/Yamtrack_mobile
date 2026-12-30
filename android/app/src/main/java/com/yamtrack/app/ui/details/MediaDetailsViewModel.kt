@@ -93,6 +93,12 @@ class MediaDetailsViewModel @Inject constructor(
         }
     }
 
+    /** The one rating site picked in Settings, or null when several (or none) are. */
+    fun singleRatingSource(): String? {
+        val hidden = preferencesManager.hiddenRatingSources()
+        return RatingFormat.knownSources.map { it.first }.filter { it !in hidden }.singleOrNull()
+    }
+
     private fun loadRatings() {
         viewModelScope.launch {
             // Only the sites picked in Settings; hidden when the server has no

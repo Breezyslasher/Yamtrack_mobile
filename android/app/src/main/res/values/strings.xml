@@ -150,6 +150,7 @@
     <string name="tap_to_rate">Tap to rate</string>
     <string name="source_score_format">%1$.1f / 10 · %2$s</string>
     <string name="provider_score_format">%1$.1f / 10</string>
+    <string name="site_rating_format">%1$s · %2$s</string>
     <string name="your_score_format">%1$.1f / 10 · your score</string>
 
     <!-- Actions -->
