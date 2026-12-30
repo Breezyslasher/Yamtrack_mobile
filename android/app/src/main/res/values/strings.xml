@@ -112,6 +112,10 @@
     <string name="ratings_to_show">Ratings to show</string>
     <string name="ratings_all_sites">All sites (when the server has MDBList)</string>
     <string name="ratings_none">None</string>
+    <string name="ratings_synced">%1$s · saved to your account</string>
+    <string name="price_quality_title">Where-to-watch prices</string>
+    <string name="price_quality_lowest">Lowest price</string>
+    <string name="settings_save_failed">Couldn\'t save: %1$s</string>
     <string name="update_progress_title">Update progress</string>
     <string name="progress_hint">0 – %d</string>
     <string name="progress_hint_open">0 or more</string>

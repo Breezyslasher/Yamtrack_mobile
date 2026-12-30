@@ -806,3 +806,20 @@ data class MediaRating(
     @Json(name = "votes") val votes: Long? = null,
     @Json(name = "url") val url: String? = null
 )
+
+/**
+ * The account preferences the app follows, from GET /api/v1/me/preferences/.
+ * Servers that predate them leave them out (null).
+ */
+data class AccountPreferences(
+    /** Price quality of where-to-watch offers: lowest, SD, HD or 4K. */
+    @Json(name = "watch_price_quality") val watchPriceQuality: String? = null,
+    /** MDBList sites whose ratings to show, e.g. tomatoes, popcorn, imdb. */
+    @Json(name = "rating_sources") val ratingSources: List<String>? = null
+)
+
+/** Body of PATCH /api/v1/me/preferences/: only the fields set are sent. */
+data class AccountPreferencesUpdate(
+    @Json(name = "watch_price_quality") val watchPriceQuality: String? = null,
+    @Json(name = "rating_sources") val ratingSources: List<String>? = null
+)

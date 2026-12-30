@@ -113,10 +113,12 @@ struct MediaDetailView: View {
     }
 
     /// The one rating site picked in Settings, or nil when several (or none) are.
-    private var singleRatingSource: String? {
-        let hidden = hiddenRatingSources(hiddenRatingsStored)
-        let shown = ratingSources.filter { !hidden.contains($0.key) }
-        return shown.count == 1 ? shown[0].key : nil
+    private var singleRatingSource: String? { ratingChoice.single }
+
+    /// Which sites' ratings to show: the account's choice, else this phone's.
+    private var ratingChoice: RatingChoice {
+        RatingChoice(serverSources: appState.accountPreferences?.ratingSources,
+                     hiddenLocally: hiddenRatingSources(hiddenRatingsStored))
     }
 
     /// The rating of the one site picked, when only one is and it rates this
@@ -130,8 +132,8 @@ struct MediaDetailView: View {
 
     /// The ratings of the sites picked in Settings that have a value.
     private func shownRatings(_ ratings: MediaRatings) -> [MediaRating] {
-        let hidden = hiddenRatingSources(hiddenRatingsStored)
-        return ratings.ratings.filter { $0.display != nil && !hidden.contains($0.source ?? "") }
+        let choice = ratingChoice
+        return ratings.ratings.filter { $0.display != nil && choice.shows($0.source) }
     }
 
     @ViewBuilder
@@ -528,8 +530,9 @@ struct MediaDetailView: View {
     private func fetchRatings(_ client: APIClient) async -> MediaRatings? {
         let supported = (ref.type == .movie || ref.type == .tv) ? ref.source == "tmdb"
             : ref.type == .anime && ref.source == "mal"
-        guard supported,
-              let result = try? await client.ratings(type: ref.type, source: ref.source, mediaId: ref.mediaId),
+        guard supported else { return nil }
+        await appState.loadAccountPreferences()
+        guard let result = try? await client.ratings(type: ref.type, source: ref.source, mediaId: ref.mediaId),
               result.enabled, result.ratings.contains(where: { $0.display != nil }) else { return nil }
         return result
     }

@@ -93,20 +93,25 @@ class MediaDetailsViewModel @Inject constructor(
         }
     }
 
-    /** The one rating site picked in Settings, or null when several (or none) are. */
-    fun singleRatingSource(): String? {
-        val hidden = preferencesManager.hiddenRatingSources()
-        return RatingFormat.knownSources.map { it.first }.filter { it !in hidden }.singleOrNull()
-    }
+    /** Which sites' ratings to show: the account's choice, else the phone's. */
+    private var ratingChoice = RatingChoice(null, preferencesManager.hiddenRatingSources())
+
+    /** The one rating site picked, or null when several (or none) are. */
+    fun singleRatingSource(): String? = ratingChoice.single()
 
     private fun loadRatings() {
         viewModelScope.launch {
-            // Only the sites picked in Settings; hidden when the server has no
-            // MDBList key, none of those sites rates it, or there's no endpoint.
-            val hidden = preferencesManager.hiddenRatingSources()
-            _ratings.value = (repository.getRatings(currentMediaType, currentSource, currentMediaId) as? Result.Success)
+            // Only the sites picked (on the account, else on this phone); hidden
+            // when the server has no MDBList key, none of them rates it, or
+            // the server has no ratings endpoint.
+            val result = repository.getRatings(currentMediaType, currentSource, currentMediaId)
+            ratingChoice = RatingChoice(
+                repository.getAccountPreferences()?.ratingSources,
+                preferencesManager.hiddenRatingSources(),
+            )
+            _ratings.value = (result as? Result.Success)
                 ?.data
-                ?.let { it.copy(ratings = it.ratings.orEmpty().filter { r -> r.source !in hidden }) }
+                ?.let { it.copy(ratings = it.ratings.orEmpty().filter { r -> ratingChoice.shows(r.source) }) }
                 ?.takeIf { it.enabled && it.ratings.orEmpty().any { r -> RatingFormat.value(r) != null } }
         }
     }

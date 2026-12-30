@@ -51,6 +51,7 @@ final class AppState {
         sendsNullTotals = UserDefaults.standard.bool(forKey: Self.nullTotalsKey(serverURL))
         Keychain.save(token.trimmingCharacters(in: .whitespacesAndNewlines))
         coverOverrides = [:]
+        accountPreferences = nil
         artworkSupported = nil
         client = candidate
     }
@@ -60,7 +61,30 @@ final class AppState {
         Keychain.delete()
         client = nil
         coverOverrides = [:]
+        accountPreferences = nil
         artworkSupported = nil
+    }
+
+    // MARK: Account preferences
+
+    /// The account preferences last read or saved; nil until read, or when the
+    /// server can't be reached.
+    private(set) var accountPreferences: AccountPreferences?
+
+    /// Reads the account's preferences, once per session unless `refresh`.
+    @MainActor
+    func loadAccountPreferences(refresh: Bool = false) async {
+        guard let client, refresh || accountPreferences == nil else { return }
+        if let preferences = try? await client.accountPreferences() {
+            accountPreferences = preferences
+        }
+    }
+
+    /// Saves to the account, keeping the server's answer as the latest.
+    @MainActor
+    func saveAccountPreferences(_ update: AccountPreferencesUpdate) async throws {
+        guard let client else { return }
+        accountPreferences = try await client.updateAccountPreferences(update)
     }
 
     // MARK: Totals

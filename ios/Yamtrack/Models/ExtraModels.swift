@@ -259,3 +259,55 @@ struct MediaRating: Decodable, Hashable {
         }
     }
 }
+
+/// The account preferences the app follows, from GET /api/v1/me/preferences/.
+/// Servers that predate them leave them out (nil).
+struct AccountPreferences: Decodable {
+    /// Price quality of where-to-watch offers: lowest, SD, HD or 4K.
+    let watchPriceQuality: String?
+    /// MDBList sites whose ratings to show, e.g. tomatoes, popcorn, imdb.
+    let ratingSources: [String]?
+
+    enum CodingKeys: String, CodingKey { case watchPriceQuality, ratingSources }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        watchPriceQuality = try? c.decodeIfPresent(String.self, forKey: .watchPriceQuality)
+        ratingSources = try? c.decodeIfPresent([String].self, forKey: .ratingSources)
+    }
+}
+
+/// Body of PATCH /api/v1/me/preferences/: only the fields set are sent.
+struct AccountPreferencesUpdate: Encodable {
+    var watchPriceQuality: String?
+    var ratingSources: [String]?
+}
+
+/// Which sites' ratings to show: the account's choice (`serverSources`) when
+/// the server has it, else this phone's setting (the sites turned off here).
+struct RatingChoice {
+    let serverSources: [String]?
+    let hiddenLocally: Set<String>
+
+    /// Whether the choice is the account's, shared with the web and other apps.
+    var fromServer: Bool { serverSources != nil }
+
+    func shows(_ source: String?) -> Bool {
+        if let serverSources { return serverSources.contains(source ?? "") }
+        return !hiddenLocally.contains(source ?? "")
+    }
+
+    /// The one site shown, when only one is; its rating then goes in the header.
+    var single: String? {
+        if let serverSources { return serverSources.count == 1 ? serverSources[0] : nil }
+        let shown = ratingSources.filter { shows($0.key) }
+        return shown.count == 1 ? shown[0].key : nil
+    }
+
+    /// The account's new list from the known sites ticked, keeping any site
+    /// the server has that this app version doesn't list.
+    func withKnownTicked(_ ticked: Set<String>) -> [String] {
+        let known = ratingSources.map(\.key)
+        return (serverSources ?? []).filter { !known.contains($0) } + known.filter { ticked.contains($0) }
+    }
+}

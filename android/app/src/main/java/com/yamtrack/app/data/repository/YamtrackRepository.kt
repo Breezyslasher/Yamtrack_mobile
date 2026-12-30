@@ -41,11 +41,34 @@ class YamtrackRepository @Inject constructor(
 
     fun setServerUrl(url: String) {
         baseUrlProvider.setBaseUrl(url)
+        accountPreferences = null
     }
 
     fun setToken(token: String?) {
         tokenProvider.setToken(token)
+        accountPreferences = null
     }
+
+    // ===================== Account preferences =====================
+
+    /** The account preferences last read or saved, for this server and token. */
+    @Volatile private var accountPreferences: AccountPreferences? = null
+
+    /**
+     * The account's preferences, read once per session unless [refresh];
+     * null when they can't be read (e.g. the server is unreachable).
+     */
+    suspend fun getAccountPreferences(refresh: Boolean = false): AccountPreferences? {
+        if (!refresh) accountPreferences?.let { return it }
+        return (apiCall { api.getAccountPreferences() } as? Result.Success)?.data
+            ?.also { accountPreferences = it }
+    }
+
+    /** Saves [update] to the account, keeping the server's answer as the latest. */
+    suspend fun updateAccountPreferences(update: AccountPreferencesUpdate): Result<AccountPreferences> =
+        apiCall { api.updateAccountPreferences(update) }.also { result ->
+            if (result is Result.Success) accountPreferences = result.data
+        }
 
     fun getToken(): String? = tokenProvider.getToken()
 
