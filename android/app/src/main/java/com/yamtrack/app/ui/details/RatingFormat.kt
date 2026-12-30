@@ -11,8 +11,8 @@ object RatingFormat {
     /** The sites MDBList rates on, keyed as the server sends them, in settings order. */
     val knownSources: List<Pair<String, String>> = listOf(
         "imdb" to "IMDb",
-        "tomatoes" to "Rotten Tomatoes",
-        "popcorn" to "Rotten Tomatoes Audience",
+        "tomatoes" to "Tomatometer",
+        "popcorn" to "Popcornmeter",
         "metacritic" to "Metacritic",
         "metacriticuser" to "Metacritic User",
         "letterboxd" to "Letterboxd",
@@ -21,6 +21,14 @@ object RatingFormat {
         "rogerebert" to "Roger Ebert",
         "myanimelist" to "MyAnimeList",
     )
+
+    /**
+     * The name to show: the app's own for sites it knows (Rotten Tomatoes'
+     * scores are the Tomatometer and the Popcornmeter), else the server's.
+     */
+    fun name(rating: MediaRating): String =
+        knownSources.firstOrNull { it.first == rating.source }?.second
+            ?: rating.name ?: rating.source.orEmpty()
 
     /** Whether the server has ratings for this kind of title. */
     fun supported(type: MediaType, source: String): Boolean = when (type) {

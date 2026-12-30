@@ -36,6 +36,14 @@ class RatingFormatTest {
         assertNull(RatingFormat.value(rating("letterboxd", null, 84.0)))
     }
 
+    @Test fun rottenTomatoesScoresUseTheirOwnNames() {
+        assertEquals("Tomatometer", RatingFormat.name(MediaRating(source = "tomatoes", name = "Rotten Tomatoes")))
+        assertEquals("Popcornmeter",
+            RatingFormat.name(MediaRating(source = "popcorn", name = "Rotten Tomatoes Audience")))
+        assertEquals("New Site", RatingFormat.name(MediaRating(source = "newsite", name = "New Site")))
+        assertEquals("newsite", RatingFormat.name(MediaRating(source = "newsite")))
+    }
+
     @Test fun onlyTmdbMoviesAndSeriesAndMalAnimeHaveRatings() {
         assertTrue(RatingFormat.supported(MediaType.MOVIE, "tmdb"))
         assertTrue(RatingFormat.supported(MediaType.TV, "tmdb"))

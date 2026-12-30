@@ -136,7 +136,7 @@ struct MediaDetailView: View {
 
     @ViewBuilder
     private func ratingTile(_ rating: MediaRating, value: String) -> some View {
-        let name = rating.name ?? rating.source ?? ""
+        let name = rating.displayName
         let tile = VStack(alignment: .leading, spacing: 2) {
             Text(value).font(.headline)
             Text(name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -389,7 +389,7 @@ struct MediaDetailView: View {
                 if let single = singleSiteRating() {
                     // The one site picked in Settings takes the provider score's place.
                     let rating = single.0
-                    let label = Label("\(single.1) · \(rating.name ?? rating.source ?? "")", systemImage: "star.fill")
+                    let label = Label("\(single.1) · \(rating.displayName)", systemImage: "star.fill")
                         .font(.subheadline).foregroundStyle(.secondary)
                     if let link = rating.url.flatMap(URL.init(string:)) {
                         Link(destination: link) { label }.buttonStyle(.plain)

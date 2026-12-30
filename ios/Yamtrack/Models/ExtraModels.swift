@@ -207,8 +207,8 @@ struct RatingSource: Identifiable {
 /// The sites MDBList rates on, in settings order.
 let ratingSources: [RatingSource] = [
     RatingSource(key: "imdb", name: "IMDb"),
-    RatingSource(key: "tomatoes", name: "Rotten Tomatoes"),
-    RatingSource(key: "popcorn", name: "Rotten Tomatoes Audience"),
+    RatingSource(key: "tomatoes", name: "Tomatometer"),
+    RatingSource(key: "popcorn", name: "Popcornmeter"),
     RatingSource(key: "metacritic", name: "Metacritic"),
     RatingSource(key: "metacriticuser", name: "Metacritic User"),
     RatingSource(key: "letterboxd", name: "Letterboxd"),
@@ -233,6 +233,12 @@ struct MediaRating: Decodable, Hashable {
     let value: Double?
     let score: Double?
     let url: String?
+
+    /// The name to show: the app's own for sites it knows (Rotten Tomatoes'
+    /// scores are the Tomatometer and the Popcornmeter), else the server's.
+    var displayName: String {
+        ratingSources.first { $0.key == source }?.name ?? name ?? source ?? ""
+    }
 
     /// The rating as its site shows it ("8.7/10", "83%", "4.2/5", "73"),
     /// or nil when there is none.

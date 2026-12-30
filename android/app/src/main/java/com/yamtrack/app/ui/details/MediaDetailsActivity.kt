@@ -357,7 +357,7 @@ class MediaDetailsActivity : AppCompatActivity() {
     private fun bindSourceScore(item: MediaDetails?) {
         val tv = binding.tvSourceScore
         singleSiteRating()?.let { (rating, value) ->
-            val name = rating.name ?: rating.source.orEmpty()
+            val name = RatingFormat.name(rating)
             tv.text = getString(R.string.site_rating_format, value, name)
             tv.visibility = View.VISIBLE
             val url = rating.url
@@ -394,7 +394,7 @@ class MediaDetailsActivity : AppCompatActivity() {
         val inflater = layoutInflater
         shown.forEach { (rating, value) ->
             val tile = com.yamtrack.app.databinding.ItemRatingBinding.inflate(inflater, binding.llRatingItems, false)
-            val name = rating.name ?: rating.source.orEmpty()
+            val name = RatingFormat.name(rating)
             tile.tvRatingValue.text = value
             tile.tvRatingName.text = name
             tile.root.contentDescription = getString(R.string.rating_description, name, value)
